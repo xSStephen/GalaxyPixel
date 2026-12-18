@@ -3,8 +3,8 @@ extends PixelGenPaletteRecipe
 ## Colour recipe for No Atmosphere (from PixelPlanets' NoAtmosphere.gd randomize_colors).
 
 
-func generate() -> PackedColorArray:
-	var seed_colors = cosine_scheme(3 + randi()%2, randf_range(0.3, 0.6), 0.7)
+func generate(rng: PixelGenSeedStream) -> PackedColorArray:
+	var seed_colors = cosine_scheme(rng, 3 + rng.next_u32()%2, rng.range_f(0.3, 0.6), 0.7)
 	var cols= []
 	for i in 3:
 		var new_col = seed_colors[i].darkened(i/3.0)

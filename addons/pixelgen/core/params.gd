@@ -29,6 +29,14 @@ extends Resource
 ## Extra values applied last, keyed "Layer/uniform", e.g. {"Land/river_cutoff": 0.41}.
 @export var overrides: Dictionary = {}
 
-## How seeds turn into noise. 0 = PixelPlanets seeding (seed % 1000).
-## Bump it only when the same inputs are meant to give different output.
+## How seeds turn into pixels. Bump CURRENT_FORMAT only when the same inputs
+## are meant to give different output; old presets keep their own number.
+##  0: PixelPlanets seeding. seed % 1000 picks one of 1000 noise patterns,
+##     per-seed values come from Godot's global random generator.
+##  1: PixelGenSeedStream. About 9,900 noise patterns per planet type, and every
+##     per-seed value has its own stream.
+const CURRENT_FORMAT := 1
+## The default stays 0 forever: Godot leaves default values out of saved .tres
+## files, so a preset made with format 1 must store "1" explicitly.
+## make_params() sets CURRENT_FORMAT on new params.
 @export var format_version: int = 0

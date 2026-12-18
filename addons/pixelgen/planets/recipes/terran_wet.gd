@@ -3,8 +3,8 @@ extends PixelGenPaletteRecipe
 ## Colour recipe for Terran Wet (from PixelPlanets' Rivers.gd randomize_colors).
 
 
-func generate() -> PackedColorArray:
-	var seed_colors = cosine_scheme(randi()%2+3, randf_range(0.7, 1.0), randf_range(0.45, 0.55))
+func generate(rng: PixelGenSeedStream) -> PackedColorArray:
+	var seed_colors = cosine_scheme(rng, rng.next_u32()%2+3, rng.range_f(0.7, 1.0), rng.range_f(0.45, 0.55))
 	var land_colors = []
 	var river_colors = []
 	var cloud_colors = []

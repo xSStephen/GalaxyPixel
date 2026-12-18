@@ -2,20 +2,20 @@
 class_name PixelGenPaletteRecipe
 extends RefCounted
 ## Makes a random palette for one generator, in that generator's colour order.
-## Like PixelPlanets, recipes use Godot's global random generator for now.
+## All randomness must come from `rng`, so a palette can be recreated from a seed.
 
 
-func generate() -> PackedColorArray:
+func generate(_rng: PixelGenSeedStream) -> PackedColorArray:
 	return PackedColorArray()
 
 
 ## Cosine palette, after https://iquilezles.org/articles/palettes/
 ## (PixelPlanets' _generate_new_colorscheme, unchanged).
-static func cosine_scheme(n_colors: int, hue_diff := 0.9, saturation := 0.5) -> PackedColorArray:
+static func cosine_scheme(rng: PixelGenSeedStream, n_colors: int, hue_diff := 0.9, saturation := 0.5) -> PackedColorArray:
 	var a := Vector3(0.5, 0.5, 0.5)
 	var b := Vector3(0.5, 0.5, 0.5) * saturation
-	var c := Vector3(randf_range(0.5, 1.5), randf_range(0.5, 1.5), randf_range(0.5, 1.5)) * hue_diff
-	var d := Vector3(randf_range(0.0, 1.0), randf_range(0.0, 1.0), randf_range(0.0, 1.0)) * randf_range(1.0, 3.0)
+	var c := Vector3(rng.range_f(0.5, 1.5), rng.range_f(0.5, 1.5), rng.range_f(0.5, 1.5)) * hue_diff
+	var d := Vector3(rng.range_f(0.0, 1.0), rng.range_f(0.0, 1.0), rng.range_f(0.0, 1.0)) * rng.range_f(1.0, 3.0)
 
 	var cols := PackedColorArray()
 	var n := float(n_colors - 1.0)

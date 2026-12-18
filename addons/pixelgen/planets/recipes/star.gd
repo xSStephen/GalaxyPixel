@@ -3,8 +3,8 @@ extends PixelGenPaletteRecipe
 ## Colour recipe for Star (from PixelPlanets' Star.gd randomize_colors).
 
 
-func generate() -> PackedColorArray:
-	var seed_colors = cosine_scheme(4, randf_range(0.2, 0.4), 2.0)
+func generate(rng: PixelGenSeedStream) -> PackedColorArray:
+	var seed_colors = cosine_scheme(rng, 4, rng.range_f(0.2, 0.4), 2.0)
 	var cols = []
 	for i in 4:
 		var new_col = seed_colors[i].darkened((i/4.0) * 0.9)

@@ -34,6 +34,8 @@ Using a planet in a game:
 var gen := PixelGenRegistry.find(&"planet.lava_world")
 var params := gen.make_params(12345)      # or load("res://my_planet.tres")
 params.size_px = 100
+# Optional: the palette from the seed too, so one number gives the whole planet.
+params.colors = gen.random_colors(PixelGenSeedStream.new(12345).derive("palette"))
 var node := gen.create_node(params)       # animates by itself
 node.position = gen.frame_origin(params)
 add_child(node)
@@ -42,7 +44,7 @@ add_child(node)
 ### Regression check
 
 `tools/render_planets.gd` renders every planet type at fixed seeds and compares the
-result pixel-for-pixel with `tools/reference/`. Run it after upgrading Godot or editing a shader
+result pixel-for-pixel with `tools/reference/`, once with PixelPlanets seeding (format 0) and once with seed streams (format 1, `_f1` files). Run it after upgrading Godot or editing a shader
 (it needs a real renderer, so don't pass `--headless`):
 
 ```bash
@@ -50,6 +52,13 @@ Godot --path . --script res://tools/render_planets.gd -- --out=/tmp/pp_render --
 ```
 
 It exits with code 1 and prints `DIFF` lines if anything changed.
+
+`tools/unit_tests.gd` checks things that need no renderer: the seed stream's exact numbers,
+palettes, and saving and loading presets:
+
+```bash
+Godot --headless --path . --script res://tools/unit_tests.gd
+```
 
 `tools/gui_smoke.gd` drives the real app (every generator, every control, preview against the
 references, and exports into `user://test_exports`):

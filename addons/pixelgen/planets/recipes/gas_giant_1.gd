@@ -3,8 +3,8 @@ extends PixelGenPaletteRecipe
 ## Colour recipe for Gas Giant 1 (from PixelPlanets' GasPlanet.gd randomize_colors).
 
 
-func generate() -> PackedColorArray:
-	var seed_colors = cosine_scheme(8 + randi()%4, randf_range(0.3, 0.8), 1.0)
+func generate(rng: PixelGenSeedStream) -> PackedColorArray:
+	var seed_colors = cosine_scheme(rng, 8 + rng.next_u32()%4, rng.range_f(0.3, 0.8), 1.0)
 	var cols1= []
 	var cols2= []
 	for i in 4:

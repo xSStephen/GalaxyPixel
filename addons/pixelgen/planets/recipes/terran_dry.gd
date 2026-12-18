@@ -3,8 +3,8 @@ extends PixelGenPaletteRecipe
 ## Colour recipe for Terran Dry (from PixelPlanets' DryTerran.gd randomize_colors).
 
 
-func generate() -> PackedColorArray:
-	var seed_colors = cosine_scheme(5 + randi()%3, randf_range(0.3, 0.65), 1.0)
+func generate(rng: PixelGenSeedStream) -> PackedColorArray:
+	var seed_colors = cosine_scheme(rng, 5 + rng.next_u32()%3, rng.range_f(0.3, 0.65), 1.0)
 	var cols=[]
 	for i in 5:
 		var new_col = seed_colors[i].darkened(i/5.0)

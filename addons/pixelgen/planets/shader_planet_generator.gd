@@ -45,9 +45,10 @@ func apply(node: Node2D, p: PixelGenParams) -> void:
 	var planet := node as PixelGenPlanetNode
 	var amount := float(p.size_px)
 	var shader_seed := _shader_seed(p)
-	var rng := RandomNumberGenerator.new()
-	# Format 0: the same stream PixelPlanets got from seed(sd) followed by randf_range().
-	rng.seed = p.random_seed
+	var stream := PixelGenSeedStream.new(p.random_seed)
+	# Format 0: the same numbers PixelPlanets got from seed(sd) followed by randf_range().
+	var legacy_rng := RandomNumberGenerator.new()
+	legacy_rng.seed = p.random_seed
 
 	for layer in def.layers:
 		var rect := planet.get_layer_rect(layer.name)
@@ -60,7 +61,12 @@ func apply(node: Node2D, p: PixelGenParams) -> void:
 			mat.set_shader_parameter("seed", shader_seed)
 		for uniform in layer.seeded_ranges:
 			var r: Vector2 = layer.seeded_ranges[uniform]
-			mat.set_shader_parameter(uniform, rng.randf_range(r.x, r.y))
+			var value: float
+			if p.format_version == 0:
+				value = legacy_rng.randf_range(r.x, r.y)
+			else:
+				value = stream.derive("%s/%s" % [layer.name, uniform]).range_f(r.x, r.y)
+			mat.set_shader_parameter(uniform, value)
 		if layer.uses_dither:
 			mat.set_shader_parameter("should_dither", p.dither)
 		if p.custom_light and layer.uses_light:
@@ -93,11 +99,13 @@ func default_colors() -> PackedColorArray:
 	return cols
 
 
-func random_colors() -> PackedColorArray:
+func random_colors(rng: PixelGenSeedStream = null) -> PackedColorArray:
 	var defaults := default_colors()
 	if def.palette_recipe == null:
 		return defaults
-	var cols: PackedColorArray = def.palette_recipe.new().generate()
+	if rng == null:
+		rng = PixelGenSeedStream.new(randi())
+	var cols: PackedColorArray = def.palette_recipe.new().generate(rng)
 	# Some recipes make fewer colours than the palette holds (Galaxy: 6 of 7); keep the rest.
 	while cols.size() < defaults.size():
 		cols.append(defaults[cols.size()])
@@ -132,9 +140,18 @@ func describe_params() -> Array[Dictionary]:
 	return out
 
 
+## Seeds closer than ~0.01 give near-identical noise, and above ~500 GPUs start
+## to disagree on a few pixels (measured Metal vs OpenGL), hence 1..100 in 0.01 steps.
+const SHADER_SEED_MIN := 1.0
+const SHADER_SEED_MAX := 100.0
+
+
 func _shader_seed(p: PixelGenParams) -> float:
-	# Format 0 (PixelPlanets): only 1000 distinct values; replaced in format 1.
-	return p.random_seed % 1000 / 100.0
+	if p.format_version == 0:
+		# PixelPlanets: 1000 values in 0..9.99 (0 gives flat noise).
+		return p.random_seed % 1000 / 100.0
+	var s := PixelGenSeedStream.new(p.random_seed).derive("shader_seed")
+	return snappedf(s.range_f(SHADER_SEED_MIN, SHADER_SEED_MAX), 0.01)
 
 
 func _apply_colors(planet: PixelGenPlanetNode, colors: PackedColorArray) -> void:

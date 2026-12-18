@@ -3,8 +3,8 @@ extends PixelGenPaletteRecipe
 ## Colour recipe for Lava World (from PixelPlanets' LavaWorld.gd randomize_colors).
 
 
-func generate() -> PackedColorArray:
-	var seed_colors = cosine_scheme(randi()%3+2, randf_range(0.6, 1.0), randf_range(0.7, 0.8))
+func generate(rng: PixelGenSeedStream) -> PackedColorArray:
+	var seed_colors = cosine_scheme(rng, rng.next_u32()%3+2, rng.range_f(0.6, 1.0), rng.range_f(0.7, 0.8))
 	var land_colors = []
 	var lava_colors = []
 	for i in 3:

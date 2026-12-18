@@ -11,6 +11,15 @@ func check(cond: bool, what: String):
 	if not cond:
 		fails += 1
 		print("FAIL ", what)
+func _compare_preview(gui, ref_path: String, what: String) -> void:
+	gui.gen.set_loop_time(gui.planet_node, 0.37)
+	for i in 2: await process_frame
+	await RenderingServer.frame_post_draw
+	var a: Image = gui.viewport.get_texture().get_image()
+	var b := Image.load_from_file(ref_path)
+	a.convert(Image.FORMAT_RGBA8); b.convert(Image.FORMAT_RGBA8)
+	check(a.get_size() == b.get_size() and a.get_data() == b.get_data(), what)
+
 func _go():
 	var ref_dir: String = OS.get_cmdline_user_args()[0]
 	var gui = load("res://GUI/GUI.tscn").instantiate()
@@ -27,14 +36,15 @@ func _go():
 		check(gui.viewport_planet.get_child_count() >= 1, name + " node added")
 		check(gui.colorholder.get_child_count() == g.default_colors().size(), name + " colour buttons")
 		check(gui.layeroptions.get_popup().item_count == g.layer_names().size(), name + " layer menu")
-		# Preview must equal the reference render at the same loop time.
-		g.set_loop_time(gui.planet_node, 0.37)
-		for i in 2: await process_frame
-		await RenderingServer.frame_post_draw
-		var a: Image = gui.viewport.get_texture().get_image()
-		var b := Image.load_from_file(ref_dir.path_join("%s_1234567_0p37.png" % name))
-		a.convert(Image.FORMAT_RGBA8); b.convert(Image.FORMAT_RGBA8)
-		check(a.get_size() == b.get_size() and a.get_data() == b.get_data(), name + " preview == reference")
+		check(gui.params.format_version == PixelGenParams.CURRENT_FORMAT, name + " app uses the current format")
+		# The preview must equal the reference renders: format 0 with default colours,
+		# and format 1 with the palette from the seed.
+		gui.params.format_version = 0
+		gui._apply()
+		await _compare_preview(gui, ref_dir.path_join("%s_1234567_0p37.png" % name), name + " preview == format 0 reference")
+		gui.params.format_version = 1
+		gui._set_colors(g.random_colors(PixelGenSeedStream.new(1234567).derive("palette")))
+		await _compare_preview(gui, ref_dir.path_join("%s_1234567_0p37_f1.png" % name), name + " preview == format 1 reference")
 		g.set_live(gui.planet_node, true)
 		# Exercise every control.
 		gui._on_RandomizeColors_pressed()

@@ -11,6 +11,8 @@ extends SceneTree
 const SEEDS := [1234567, 42424242]
 const TIMES := [0.0, 0.37]
 const PIXELS := 100
+## 0 = PixelPlanets seeding (file names without suffix), 1 = seed streams ("_f1").
+const FORMATS := [0, 1]
 
 
 func _initialize() -> void:
@@ -38,17 +40,23 @@ func _run() -> void:
 	root.add_child(baker)
 
 	var written: Array[String] = []
-	for gen in PixelGenRegistry.all():
-		# File names predate the add-on: "planet.gas_giant_1" -> "GasGiant1".
-		var file_prefix := String(gen.get_id()).trim_prefix("planet.").to_pascal_case()
-		for sd in SEEDS:
-			var params := gen.make_params(sd)
-			params.size_px = PIXELS
-			var images := await baker.bake(gen, params, PackedFloat64Array(TIMES))
-			for i in TIMES.size():
-				var file := "%s_%d_%s.png" % [file_prefix, sd, str(TIMES[i]).replace(".", "p")]
-				images[i].save_png(out_dir.path_join(file))
-				written.append(file)
+	for format in FORMATS:
+		for gen in PixelGenRegistry.all():
+			# File names predate the add-on: "planet.gas_giant_1" -> "GasGiant1".
+			var file_prefix := String(gen.get_id()).trim_prefix("planet.").to_pascal_case()
+			for sd in SEEDS:
+				var params := gen.make_params(sd)
+				params.size_px = PIXELS
+				params.format_version = format
+				if format >= 1:
+					# The whole planet from the seed, palette included.
+					params.colors = gen.random_colors(PixelGenSeedStream.new(sd).derive("palette"))
+				var images := await baker.bake(gen, params, PackedFloat64Array(TIMES))
+				for i in TIMES.size():
+					var suffix := "" if format == 0 else "_f%d" % format
+					var file := "%s_%d_%s%s.png" % [file_prefix, sd, str(TIMES[i]).replace(".", "p"), suffix]
+					images[i].save_png(out_dir.path_join(file))
+					written.append(file)
 
 	print("render_planets: wrote %d images to %s" % [written.size(), out_dir])
 
@@ -77,6 +85,10 @@ func _gif_smoke_test(png_path: String) -> bool:
 func _compare(out_dir: String, ref_dir: String, files: Array[String]) -> int:
 	var failed := 0
 	for f in files:
+		if not FileAccess.file_exists(ref_dir.path_join(f)):
+			print("DIFF  %s (no reference image)" % f)
+			failed += 1
+			continue
 		var a := Image.load_from_file(out_dir.path_join(f))
 		var b := Image.load_from_file(ref_dir.path_join(f))
 		if a == null or b == null or a.get_size() != b.get_size():

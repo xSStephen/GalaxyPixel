@@ -1,6 +1,6 @@
 # Generator core: design
 
-Status: **phase 1 done (2026-12-18).** See §10 for where the code differs from this plan.
+Status: **phases 1–2 done (2026-12-18).** See §10–11 for where the code differs from this plan.
 
 This document describes how to turn PixelPlanets (12 planet types, each with its own script
 and a GUI built around them) into a **generator core**. The core should make Arkerion's
@@ -304,8 +304,8 @@ Where the code differs from §4:
 - **Class names have a `PixelGen` prefix** (except `PixelGenerator`), so they can't clash with
   Arkerion's own classes once the add-on is copied in.
 - `seed` → `random_seed`, so it doesn't hide Godot's global `seed()`.
-- The palette is a plain `colors: PackedColorArray` for now. The `Palette` resource arrives
-  together with `SeedStream` in phase 2.
+- The palette is a plain `colors: PackedColorArray`. A separate `Palette` resource added nothing
+  in phase 2, so palette families move into `GalaxyStyle` (phase 6).
 - Light and rotation are opt-in (`custom_light`, `custom_rotation`). Each layer has its own
   default (Terran Wet's land is tilted 0.2 and its clouds 0), so "not set" has to stay
   different from any value.
@@ -324,3 +324,32 @@ Findings:
   Default renders are unchanged; only colour editing and randomising behave differently.
 - Galaxy's colour recipe makes 6 colours for a 7-colour array (the shader only reads 6).
   `random_colors()` fills the rest from the defaults.
+
+## 11. Phase 2: seeding
+
+- **`PixelGenSeedStream`** (`core/seed_stream.gd`): keyed, deterministic random numbers built
+  from 32-bit integer math only. Its output is pinned by `tools/unit_tests.gd` and was
+  cross-checked against an independent Python implementation.
+- **Format 1** (`PixelGenParams.CURRENT_FORMAT`). New params use it; presets keep whatever
+  format they were saved with, and format 0 still renders exactly as before (48 references).
+  - Shader seed: `derive("shader_seed")`, 1–100 in 0.01 steps, one value per planet shared
+    by all its layers. Some layers expect the same seed: Gas giant 2's ring draws the same
+    bands as the planet.
+  - Per-seed values: `derive("<Layer>/<uniform>")`, e.g. `Cloud/cloud_cover`.
+  - Palettes: recipes take a stream. `gen.random_colors(PixelGenSeedStream.new(seed).derive("palette"))`
+    gives the same palette for the same seed. Without a stream (the app's Random button)
+    it differs each time.
+- `tools/reference/*_f1.png`: 48 format-1 renders, each built entirely from the seed,
+  palette included.
+
+How the seed range was chosen (measured, not guessed):
+- **Sensitivity:** seeds 1.000, 1.001 and 1.005 give near-identical planets, and about 0.01
+  apart is needed for a visibly different one. So format 0's 0.01 steps over 0–10 really did
+  allow only about 1,000 looks, and finer steps wouldn't help.
+- **Range:** seeds up to 1000 still give well-formed planets. Metal and OpenGL renders stay
+  identical up to 500; at 1000 a few pixels start to differ. 1–100 gives about 9,900 looks
+  per planet type with plenty of margin for other GPUs. Palettes and per-seed values
+  multiply that further.
+- **Asteroids:** small and broken-up asteroids are as common with old seeds as with new ones
+  (median about 1,350 px either way), so that's the shader, not the seed range. A
+  minimum-size rule fits better with batch generation (phase 3).

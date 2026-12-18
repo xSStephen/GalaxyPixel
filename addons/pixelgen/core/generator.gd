@@ -25,6 +25,7 @@ func make_params(random_seed: int) -> PixelGenParams:
 	var p := PixelGenParams.new()
 	p.generator_id = get_id()
 	p.random_seed = random_seed
+	p.format_version = PixelGenParams.CURRENT_FORMAT
 	return p
 
 
@@ -62,8 +63,10 @@ func default_colors() -> PackedColorArray:
 	return PackedColorArray()
 
 
-## A new random palette (same length as default_colors()).
-func random_colors() -> PackedColorArray:
+## A random palette (same length as default_colors()). Pass a stream to make it
+## reproducible, e.g. PixelGenSeedStream.new(p.random_seed).derive("palette");
+## without one it is different every time.
+func random_colors(_rng: PixelGenSeedStream = null) -> PackedColorArray:
 	return default_colors()
 
 
