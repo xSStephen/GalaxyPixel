@@ -5,6 +5,7 @@ extends RefCounted
 ## PLANET_DEFS_DIR, so adding one is just adding a PixelGenPlanetDef there.
 
 const PLANET_DEFS_DIR := "res://addons/pixelgen/planets/defs"
+const GALAXY_STYLES_DIR := "res://addons/pixelgen/galaxy/styles"
 
 static var _generators: Array[PixelGenerator] = []
 
@@ -33,3 +34,16 @@ static func _load() -> void:
 	defs.sort_custom(func(a: PixelGenPlanetDef, b: PixelGenPlanetDef) -> bool: return a.sort_order < b.sort_order)
 	for def in defs:
 		_generators.append(PixelGenShaderPlanet.new(def))
+
+
+## The built-in galaxy styles, in file-name order.
+static func galaxy_styles() -> Array[PixelGenGalaxyStyle]:
+	var styles: Array[PixelGenGalaxyStyle] = []
+	var files := Array(ResourceLoader.list_directory(GALAXY_STYLES_DIR))
+	files.sort()
+	for f in files:
+		if f.get_extension() in ["tres", "res"]:
+			var style := load(GALAXY_STYLES_DIR.path_join(f)) as PixelGenGalaxyStyle
+			if style:
+				styles.append(style)
+	return styles

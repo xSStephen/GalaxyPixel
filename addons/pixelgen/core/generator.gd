@@ -70,6 +70,17 @@ func random_colors(_rng: PixelGenSeedStream = null) -> PackedColorArray:
 	return default_colors()
 
 
+## Tunable values ("Layer/uniform") this generator already varies per seed,
+## e.g. "Cloud/cloud_cover". Galaxy styles may narrow their ranges.
+func seeded_values() -> PackedStringArray:
+	return PackedStringArray()
+
+
+## True if accepts() actually looks at the frame (so callers can skip rendering one).
+func checks_frames() -> bool:
+	return false
+
+
 ## Whether a rendered first frame is good enough to keep. Batch generation
 ## skips seeds that fail this (e.g. asteroids that came out too small).
 func accepts(_frame: Image) -> bool:

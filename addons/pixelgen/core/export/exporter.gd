@@ -186,3 +186,66 @@ static func batch(baker: PixelGenFrameBaker, generator_ids: Array, template: Pix
 			entry.files = save(asset, result, dir)
 		results.append(entry)
 	return results
+
+
+## Works out planets 1..`count` of a galaxy (see PixelGenGalaxyStyle): a planet
+## whose generator rejects its first frame is rolled again (same type). Only types
+## that check frames are rendered here. Returns {"params": [...], "skipped": [...]}
+## (one PackedInt64Array of rejected seeds per planet), or {} if cancelled.
+static func galaxy_planets(baker: PixelGenFrameBaker, style: PixelGenGalaxyStyle, count: int, size_px := 100) -> Dictionary:
+	var all_params: Array[PixelGenParams] = []
+	var all_skipped: Array[PackedInt64Array] = []
+	for i in count:
+		var params: PixelGenParams
+		var skipped := PackedInt64Array()
+		for attempt in 50:
+			params = style.planet_params(i, size_px, attempt)
+			if params == null:
+				return {"params": all_params, "skipped": all_skipped}
+			var gen := PixelGenRegistry.find(params.generator_id)
+			if not gen.checks_frames():
+				break
+			var first := await baker.bake(gen, params, PackedFloat64Array([0.0]))
+			if first.is_empty():
+				return {}
+			if gen.accepts(first[0]):
+				break
+			skipped.append(params.random_seed)
+		all_params.append(params)
+		all_skipped.append(skipped)
+	return {"params": all_params, "skipped": all_skipped}
+
+
+## Makes planets 1..`count` of a galaxy into `dir` (planets as galaxy_planets()).
+## `name_pattern` may use {n} (counting from `first_index`), {seed} and {type}.
+## The style is saved next to them as "<name>.galaxy.tres" so the galaxy can be
+## made again. Returns one dictionary per planet: name, type, seed, skipped, files.
+static func batch_galaxy(baker: PixelGenFrameBaker, style: PixelGenGalaxyStyle, template: PixelGenAsset,
+		dir: String, count: int, name_pattern := "planet_{n}", first_index := 1) -> Array[Dictionary]:
+	var results: Array[Dictionary] = []
+	var size_px := template.params.size_px if template.params else 100
+	var planets := await galaxy_planets(baker, style, count, size_px)
+	if planets.is_empty():
+		return results
+	if planets.params.size() < count:
+		push_error("PixelGen: galaxy style '%s' has no planet types" % style.display_name)
+	for i in planets.params.size():
+		var params: PixelGenParams = planets.params[i]
+		var gen := PixelGenRegistry.find(params.generator_id)
+		var asset := template.duplicate(true) as PixelGenAsset
+		asset.params = params
+		var type := String(gen.get_id()).get_slice(".", 1)
+		asset.file_name = name_pattern.format({"n": first_index + i, "seed": params.random_seed, "type": type})
+		var result := await render(baker, asset)
+		if result.is_empty():
+			return results # cancelled
+		var entry := {"name": asset.file_name, "type": type, "seed": params.random_seed, "skipped": planets.skipped[i], "files": PackedStringArray()}
+		if result.has("error"):
+			entry["error"] = result.error
+		else:
+			entry.files = save(asset, result, dir)
+		results.append(entry)
+	var style_file := dir.path_join(style.file_name())
+	if ResourceSaver.save(style, style_file) != OK:
+		push_error("PixelGen: could not write " + style_file)
+	return results

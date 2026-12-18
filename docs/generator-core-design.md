@@ -1,6 +1,6 @@
 # Generator core: design
 
-Status: **phases 1–5 done (2026-12-18).** See §10–14 for where the code differs from this plan.
+Status: **phases 1–5 and galaxy styles done (2026-12-18); enemies next.** See §10–15 for where the code differs from this plan.
 
 This document describes how to turn PixelPlanets (12 planet types, each with its own script
 and a GUI built around them) into a **generator core**. The core should make Arkerion's
@@ -457,3 +457,42 @@ Project Settings → Plugins.
   this. The slider now resets.
 - **Default palette:** new planets open with the planet type's own colours. FROM SEED is off by
   default, because seed palettes ignore the planet type (§12).
+
+## 15. Phase 6a: galaxy styles
+
+- **`addons/pixelgen/galaxy/galaxy_style.gd`** (`PixelGenGalaxyStyle`) holds:
+  - `galaxy_seed`
+  - `planet_types` (id → weight)
+  - colour: `color` (like the `color` in Arkerion's galaxy files), `tint`, `hue_spread`, `saturation`,
+    `brightness`, `start_from_type_colors`
+  - `value_ranges`, which narrow values a type already varies per seed
+
+  Planet *i* comes from `SeedStream(galaxy_seed).derive("planet/i")`: its type, its seed, its hue
+  jitter and its values.
+- **Themed palettes:** each palette is first rotated so its average hue lands on the galaxy hue,
+  keeping its own light/dark and hue steps. Then each colour is *mixed* with that rotated version by
+  `tint`. The first version turned hues part of the way instead, which made orange gas giants in a
+  blue galaxy come out green or magenta. Nearly grey palettes get a light coat of the galaxy hue.
+- **Built-in styles** (`galaxy/styles/`) follow Arkerion's galaxies plan:
+  - A, space with debris: blue `(0.4, 0.7, 1.0)`, the plan's example colour
+  - B, atmosphere: teal, with cloud cover 0.28–0.40 (lower = cloudier)
+  - C, surface: orange
+  - Natural: tint 0
+- `PixelGenExporter.galaxy_planets()` works out planets 1..N, re-rolling rejected ones (same type),
+  and renders a check frame only for types that check frames. The app's grid and
+  `batch_galaxy()` both use it, so the grid shows exactly what gets exported. Exports also save
+  `<style>.galaxy.tres`.
+- **App:** the GALAXY tab described above. **Tools:** `batch_export.gd --galaxy=...`. The built app's
+  self-test covers galaxies.
+
+Findings:
+- **Sorting StringNames isn't alphabetical.** Godot sorts them by internal pointer, so the same
+  galaxy seed picked different planet types depending on the order in which names had been
+  created. The app and a script disagreed. The ids are now sorted as text, and the unit tests pin
+  the built-in galaxies' planet types.
+- **The HSV round trip isn't exact**, so tint 0 changed colours very slightly. Colours now only go
+  through HSV when saturation or brightness actually change.
+- **Value ranges have to be limited to layers that already vary the value.** Applying
+  `cloud_cover` to every layer with that name emptied the gas giants' base layer.
+- **The 4.7 dropdown sizing quirk (§10) also hit the app:** "NATURAL (OWN COLOURS)" widened the
+  panel. `fit_to_longest_item` is now off on all app dropdowns.

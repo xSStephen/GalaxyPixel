@@ -5,6 +5,8 @@ extends Control
 ##   PLANET  type, seed, size, rotation, dither, colours, layers
 ##   TUNE    every shader value of the current generator (from describe_params())
 ##   EXPORT  Arkerion sheet / sprite sheet / PNG / GIF into any folder, batches, presets
+##   GALAXY  a whole galaxy from one seed and a style (planet types + colour theme),
+##           shown as a grid on the left; click a planet to open it in PLANET
 ## Everything renders through the pixelgen core (addons/pixelgen), so what you
 ## export is exactly what a saved preset re-bakes.
 ##
@@ -90,6 +92,25 @@ var _colors_text: TextEdit
 # TUNE tab
 var _tune_box: VBoxContainer
 
+# GALAXY tab
+var galaxy: PixelGenGalaxyStyle
+var _galaxy_styles: Array[PixelGenGalaxyStyle] = []
+var _galaxy_baker: PixelGenFrameBaker
+var _galaxy_grid: Control
+var _galaxy_params: Array[PixelGenParams] = []
+var _galaxy_cells: Array[Dictionary] = []
+var _galaxy_dirty := false
+var _galaxy_running := false
+var _galaxy_style_pick: OptionButton
+var _galaxy_seed: LineEdit
+var _galaxy_count: LineEdit
+var _galaxy_color: Button
+var _galaxy_color_popup: PopupPanel
+var _galaxy_sliders := {}
+var _galaxy_from_type: Button
+var _galaxy_types: VBoxContainer
+var _galaxy_button: Button
+
 # EXPORT tab
 var _output: OptionButton
 var _grid_row: HBoxContainer
@@ -120,6 +141,10 @@ func _ready() -> void:
 	baker.progress.connect(func(done: int, total: int) -> void:
 		_progress.max_value = total
 		_progress.value = done)
+	_galaxy_baker = PixelGenFrameBaker.new()
+	add_child(_galaxy_baker)
+	_galaxy_styles = PixelGenRegistry.galaxy_styles()
+	galaxy = _galaxy_styles[0].duplicate(true) if not _galaxy_styles.is_empty() else PixelGenGalaxyStyle.new()
 	_fit_window_to_screen()
 	export_folder = OS.get_system_dir(OS.SYSTEM_DIR_PICTURES).path_join("PixelPlanets")
 	if "--selftest" in OS.get_cmdline_user_args():
@@ -220,6 +245,11 @@ func _build_layout() -> void:
 	_preview.mouse_filter = Control.MOUSE_FILTER_STOP
 	_preview.gui_input.connect(_on_preview_input)
 	_preview_area.add_child(_preview)
+	_galaxy_grid = Control.new()
+	_galaxy_grid.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_galaxy_grid.visible = false
+	_preview_area.add_child(_galaxy_grid)
+	_preview_area.resized.connect(_layout_galaxy)
 
 	# Right panel: tab buttons, scrolling tab pages, status line.
 	var panel := VBoxContainer.new()
@@ -235,9 +265,9 @@ func _build_layout() -> void:
 	var pages := VBoxContainer.new()
 	pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_child(pages)
-	for i in 3:
+	for i in 4:
 		var b := Button.new()
-		b.text = ["PLANET", "TUNE", "EXPORT"][i]
+		b.text = ["PLANET", "TUNE", "EXPORT", "GALAXY"][i]
 		b.toggle_mode = true
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
@@ -258,6 +288,7 @@ func _build_layout() -> void:
 	_build_planet_tab(_tabs[0].get_child(0))
 	_build_tune_tab(_tabs[1].get_child(0))
 	_build_export_tab(_tabs[2].get_child(0))
+	_build_galaxy_tab(_tabs[3].get_child(0))
 
 	var progress_row := HBoxContainer.new()
 	_progress = ProgressBar.new()
@@ -284,10 +315,16 @@ func show_tab(index: int) -> void:
 	for i in _tabs.size():
 		_tabs[i].visible = i == index
 		_tab_buttons[i].set_pressed_no_signal(i == index)
+	# The GALAXY tab shows the whole galaxy on the left instead of one planet.
+	_preview.visible = index != 3
+	_galaxy_grid.visible = index == 3
+	if index == 3:
+		refresh_galaxy()
 
 
 func _build_planet_tab(page: VBoxContainer) -> void:
 	_type = OptionButton.new()
+	_type.fit_to_longest_item = false # 4.7 sizes items at the popup's 2x font
 	for g in generators:
 		_type.add_item(g.get_display_name())
 	_type.item_selected.connect(_select_generator)
@@ -393,6 +430,7 @@ func _build_tune_tab(page: VBoxContainer) -> void:
 
 func _build_export_tab(page: VBoxContainer) -> void:
 	_output = OptionButton.new()
+	_output.fit_to_longest_item = false # 4.7 sizes items at the popup's 2x font
 	_output.focus_mode = Control.FOCUS_NONE
 	for o in OUTPUT_NAMES:
 		_output.add_item(OUTPUT_NAMES[o], o)
@@ -838,6 +876,7 @@ func _set_busy(on: bool, message := "") -> void:
 	busy = on
 	_export_button.disabled = on
 	_batch_button.disabled = on
+	_galaxy_button.disabled = on
 	_progress.get_parent().visible = on
 	_progress.value = 0
 	if on:
@@ -859,17 +898,7 @@ func load_preset(path: String) -> bool:
 	if g == null:
 		_status.text = "NOT A PIXELPLANETS PRESET."
 		return false
-	gen = g
-	_type.select(generators.find(g))
-	params = asset.params.duplicate(true)
-	_seed.text = str(params.random_seed)
-	_pixels.text = str(params.size_px)
-	_rotation.set_value_no_signal(params.rotation)
-	_dither.set_pressed_no_signal(params.dither)
-	_dither.text = "ON" if params.dither else "OFF"
-	_from_seed.set_pressed_no_signal(false)
-	_from_seed.text = "OFF"
-	palette_from_seed = false
+	_open_params(asset.params.duplicate(true), false)
 	match asset.kind:
 		PixelGenAsset.Kind.PNG:
 			_output.select(_output.get_item_index(Output.PNG))
@@ -888,9 +917,24 @@ func load_preset(path: String) -> bool:
 	_update_output_rows()
 	if not asset.file_name.is_empty():
 		_name.text = asset.file_name
-	_rebuild_planet()
 	_status.text = "LOADED %s" % path.get_file()
 	return true
+
+
+## Shows `p` in the PLANET tab (its colours are kept, so FROM SEED goes off).
+func _open_params(p: PixelGenParams, rebuild := true) -> void:
+	gen = PixelGenRegistry.find(p.generator_id)
+	_type.select(generators.find(gen))
+	params = p
+	_seed.text = str(params.random_seed)
+	_pixels.text = str(params.size_px)
+	_rotation.set_value_no_signal(params.rotation)
+	_dither.set_pressed_no_signal(params.dither)
+	_dither.text = "ON" if params.dither else "OFF"
+	_from_seed.set_pressed_no_signal(false)
+	_from_seed.text = "OFF"
+	palette_from_seed = false
+	_rebuild_planet()
 
 
 func _choose_folder() -> void:
@@ -918,14 +962,14 @@ func _choose_load_preset() -> void:
 	d.popup_centered_ratio(0.6)
 
 
-func _file_dialog(mode: FileDialog.FileMode, title: String) -> FileDialog:
+func _file_dialog(mode: FileDialog.FileMode, title: String, filter := "*.pixelgen.tres ; PixelPlanets preset") -> FileDialog:
 	var d := FileDialog.new()
 	d.file_mode = mode
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.use_native_dialog = true
 	d.title = title
 	if mode != FileDialog.FILE_MODE_OPEN_DIR:
-		d.filters = PackedStringArray(["*.pixelgen.tres ; PixelPlanets preset"])
+		d.filters = PackedStringArray([filter])
 	d.visibility_changed.connect(func() -> void:
 		if not d.visible:
 			d.queue_free.call_deferred())
@@ -960,6 +1004,296 @@ func _save_settings() -> void:
 	_settings.set_value("export", "name", _name.text)
 	_settings.set_value("planet", "palette_from_seed", palette_from_seed)
 	_settings.save(settings_path)
+
+
+# =============================================================================
+# GALAXY tab
+# =============================================================================
+
+func _build_galaxy_tab(page: VBoxContainer) -> void:
+	var hint := _label("A WHOLE GALAXY FROM ONE SEED. CLICK A PLANET ON THE LEFT TO OPEN IT.")
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.modulate.a = 0.6
+	page.add_child(hint)
+
+	_galaxy_style_pick = OptionButton.new()
+	_galaxy_style_pick.fit_to_longest_item = false # 4.7 sizes items at the popup's 2x font
+	_galaxy_style_pick.focus_mode = Control.FOCUS_NONE
+	for st in _galaxy_styles:
+		_galaxy_style_pick.add_item(st.display_name.to_upper())
+	_galaxy_style_pick.item_selected.connect(func(i: int) -> void:
+		set_galaxy_style(_galaxy_styles[i].duplicate(true)))
+	_section(page, "STYLE:", _galaxy_style_pick)
+
+	_galaxy_seed = LineEdit.new()
+	_galaxy_seed.text_submitted.connect(func(_t: String) -> void: _on_galaxy_seed_changed())
+	_galaxy_seed.focus_exited.connect(_on_galaxy_seed_changed)
+	_section(page, "GALAXY SEED:", _hbox([_galaxy_seed, _button("RAND", func() -> void:
+		_galaxy_seed.text = str(randi() % 2147483647)
+		_on_galaxy_seed_changed())]))
+
+	_galaxy_count = _number("10")
+	_galaxy_count.text_submitted.connect(func(_t: String) -> void: refresh_galaxy())
+	_galaxy_count.focus_exited.connect(refresh_galaxy)
+	page.add_child(_hbox([_label("PLANETS", true), _galaxy_count]))
+
+	_galaxy_color = Button.new()
+	_galaxy_color.custom_minimum_size = Vector2(0, 16)
+	_galaxy_color.focus_mode = Control.FOCUS_NONE
+	_galaxy_color.pressed.connect(func() -> void:
+		_galaxy_color_popup.popup(Rect2i(Vector2i(_galaxy_color.get_screen_position()) + Vector2i(0, int(_galaxy_color.size.y)), Vector2i.ZERO)))
+	page.add_child(_hbox([_label("COLOUR", true), _galaxy_color]))
+	_galaxy_color_popup = PopupPanel.new()
+	var picker := ColorPicker.new()
+	picker.edit_alpha = false
+	picker.color_changed.connect(func(c: Color) -> void:
+		galaxy.color = c
+		_style_color_button()
+		refresh_galaxy())
+	_galaxy_color_popup.add_child(picker)
+	_galaxy_color_popup.about_to_popup.connect(func() -> void: picker.color = galaxy.color)
+	add_child(_galaxy_color_popup)
+
+	for spec in [["tint", "TINT", 1.0], ["hue_spread", "HUE SPREAD", 0.5], ["saturation", "SATURATION", 2.0], ["brightness", "BRIGHTNESS", 2.0]]:
+		var prop: String = spec[0]
+		var row := _slider_row(spec[1], 0.0, spec[2], 0.01, galaxy.get(prop), func(v: float) -> void:
+			galaxy.set(prop, v)
+			refresh_galaxy())
+		_galaxy_sliders[prop] = row.get_child(1)
+		page.add_child(row)
+
+	_galaxy_from_type = Button.new()
+	_galaxy_from_type.toggle_mode = true
+	_galaxy_from_type.focus_mode = Control.FOCUS_NONE
+	_galaxy_from_type.toggled.connect(func(on: bool) -> void:
+		_galaxy_from_type.text = "TYPE COLOURS" if on else "SEED COLOURS"
+		galaxy.start_from_type_colors = on
+		refresh_galaxy())
+	page.add_child(_hbox([_label("START FROM", true), _galaxy_from_type]))
+
+	page.add_child(_label("PLANET TYPES (HOW OFTEN):"))
+	_galaxy_types = VBoxContainer.new()
+	_galaxy_types.add_theme_constant_override("separation", 1)
+	page.add_child(_galaxy_types)
+
+	_galaxy_button = _button("EXPORT GALAXY", export_galaxy)
+	page.add_child(_galaxy_button)
+	var export_hint := _label("USES THE EXPORT TAB: OUTPUT, FOLDER, NAME, AND N FOR THE FIRST PLANET.")
+	export_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	export_hint.modulate.a = 0.6
+	page.add_child(export_hint)
+	page.add_child(_label("STYLE FILE:"))
+	page.add_child(_hbox([_button("SAVE", _choose_save_style), _button("LOAD", _choose_load_style)]))
+	_sync_galaxy_controls()
+
+
+func _slider_row(title_text: String, min_value: float, max_value: float, step: float, value: float, on_change: Callable) -> HBoxContainer:
+	var title := _label(title_text)
+	title.custom_minimum_size.x = 130
+	title.clip_text = true
+	var slider := HSlider.new()
+	slider.min_value = min_value
+	slider.max_value = max_value
+	slider.step = step
+	slider.focus_mode = Control.FOCUS_NONE
+	slider.value = value
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var shown := _label(_fmt(value, TYPE_INT if step >= 1.0 else TYPE_FLOAT))
+	shown.custom_minimum_size.x = 64
+	shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	slider.value_changed.connect(func(v: float) -> void:
+		shown.text = _fmt(v, TYPE_INT if step >= 1.0 else TYPE_FLOAT)
+		on_change.call(v))
+	var row := _hbox([title, slider, shown])
+	shown.size_flags_horizontal = Control.SIZE_FILL
+	return row
+
+
+func set_galaxy_style(style: PixelGenGalaxyStyle) -> void:
+	galaxy = style
+	_sync_galaxy_controls()
+	refresh_galaxy()
+
+
+## Puts the style's values into the GALAXY controls (without triggering them).
+func _sync_galaxy_controls() -> void:
+	_galaxy_seed.text = str(galaxy.galaxy_seed)
+	_style_color_button()
+	for prop in _galaxy_sliders:
+		var slider: HSlider = _galaxy_sliders[prop]
+		slider.set_value_no_signal(galaxy.get(prop))
+		(slider.get_parent().get_child(2) as Label).text = _fmt(galaxy.get(prop), TYPE_FLOAT)
+	_galaxy_from_type.set_pressed_no_signal(galaxy.start_from_type_colors)
+	_galaxy_from_type.text = "TYPE COLOURS" if galaxy.start_from_type_colors else "SEED COLOURS"
+	for c in _galaxy_types.get_children():
+		c.queue_free()
+	for g in generators:
+		var id := g.get_id()
+		var weight := 0.0
+		for key in galaxy.planet_types:
+			if StringName(key) == id:
+				weight = float(galaxy.planet_types[key])
+		_galaxy_types.add_child(_slider_row(g.get_display_name().to_upper(), 0, 5, 1, weight, func(v: float) -> void:
+			for key in galaxy.planet_types.keys():
+				if StringName(key) == id:
+					galaxy.planet_types.erase(key)
+			if v > 0:
+				galaxy.planet_types[String(id)] = v
+			refresh_galaxy()))
+
+
+func _style_color_button() -> void:
+	for state in ["normal", "hover", "pressed"]:
+		var box := _box(galaxy.color)
+		box.border_color = Color.WHITE if state == "hover" else Color.BLACK
+		box.set_border_width_all(1)
+		_galaxy_color.add_theme_stylebox_override(state, box)
+
+
+func _on_galaxy_seed_changed() -> void:
+	if int(_galaxy_seed.text) != galaxy.galaxy_seed:
+		galaxy.galaxy_seed = int(_galaxy_seed.text)
+		refresh_galaxy()
+
+
+## Works out the galaxy's planets again and updates the grid. Calls made while
+## it is busy are merged into one more pass, so dragging a slider stays smooth.
+func refresh_galaxy() -> void:
+	_galaxy_dirty = true
+	if _galaxy_running or galaxy == null:
+		return
+	_galaxy_running = true
+	while _galaxy_dirty:
+		_galaxy_dirty = false
+		var count: int = clampi(int(_galaxy_count.text), 1, 60)
+		var size_px: int = params.size_px if params else 100
+		var result := await PixelGenExporter.galaxy_planets(_galaxy_baker, galaxy, count, size_px)
+		if _galaxy_dirty or result.is_empty():
+			continue
+		_show_galaxy(result.params)
+	_galaxy_running = false
+	_status.text = "%d PLANETS. CLICK ONE TO OPEN IT." % _galaxy_params.size() if not _galaxy_params.is_empty() \
+		else "THIS STYLE HAS NO PLANET TYPES."
+
+
+func _show_galaxy(list: Array[PixelGenParams]) -> void:
+	_galaxy_params = list
+	while _galaxy_cells.size() > list.size():
+		var cell: Dictionary = _galaxy_cells.pop_back()
+		cell.rect.queue_free()
+		cell.viewport.queue_free()
+	while _galaxy_cells.size() < list.size():
+		var index := _galaxy_cells.size()
+		var vp := SubViewport.new()
+		vp.transparent_bg = true
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(vp)
+		var rect := TextureRect.new()
+		rect.texture = vp.get_texture()
+		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		rect.mouse_filter = Control.MOUSE_FILTER_STOP
+		rect.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+				open_galaxy_planet(index))
+		var number := _label("")
+		number.modulate.a = 0.7
+		rect.add_child(number)
+		_galaxy_grid.add_child(rect)
+		_galaxy_cells.append({"viewport": vp, "rect": rect, "label": number, "node": null, "gen": null})
+	for i in list.size():
+		var p := list[i]
+		var g := PixelGenRegistry.find(p.generator_id)
+		var cell := _galaxy_cells[i]
+		if cell.gen != g:
+			if cell.node:
+				cell.node.queue_free()
+			cell.node = g.create_node(p)
+			cell.gen = g
+			cell.viewport.add_child(cell.node)
+		else:
+			g.apply(cell.node, p)
+		cell.viewport.size = g.frame_size(p)
+		cell.node.position = g.frame_origin(p)
+		cell.label.text = str(int(_index.text) + i)
+		cell.rect.tooltip_text = "%s  SEED %d" % [g.get_display_name().to_upper(), p.random_seed]
+	_layout_galaxy()
+
+
+func _layout_galaxy() -> void:
+	var n := _galaxy_cells.size()
+	if n == 0:
+		return
+	var area := _preview_area.size
+	var cols: int = clampi(ceili(sqrt(n * area.x / max(area.y, 1.0))), 1, n)
+	var rows := ceili(float(n) / cols)
+	var cell: float = floor(min(area.x / cols, area.y / rows))
+	var offset := ((area - Vector2(cols, rows) * cell) * 0.5).floor()
+	for i in n:
+		var rect: TextureRect = _galaxy_cells[i].rect
+		rect.position = offset + Vector2(i % cols, i / cols) * cell + Vector2(2, 2)
+		rect.size = Vector2(cell - 4, cell - 4)
+
+
+## Opens planet `index` of the galaxy in the PLANET tab, numbered so that EXPORT
+## writes it under the same name the galaxy export would use.
+func open_galaxy_planet(index: int) -> void:
+	if index >= _galaxy_params.size():
+		return
+	_index.text = str(int(_index.text) + index)
+	_open_params(_galaxy_params[index].duplicate(true))
+	show_tab(0)
+	_status.text = "PLANET %s OF THE GALAXY. EXPORT IT FROM THE EXPORT TAB." % _index.text
+
+
+## Exports every planet of the galaxy plus its style file. Returns one entry per planet.
+func export_galaxy() -> Array[Dictionary]:
+	if busy or OS.has_feature("web"):
+		return []
+	var count: int = clampi(int(_galaxy_count.text), 1, 60)
+	_set_busy(true, "EXPORTING %d PLANETS…" % count)
+	var results := await PixelGenExporter.batch_galaxy(baker, galaxy, _make_asset(""), export_folder,
+		count, _name.text, int(_index.text))
+	var written := results.filter(func(r: Dictionary) -> bool: return not r.files.is_empty()).size()
+	_status.text = "SAVED %d PLANETS + STYLE FILE." % written
+	_set_busy(false)
+	if written and reveal_exports:
+		OS.shell_open(export_folder)
+	return results
+
+
+func _choose_save_style() -> void:
+	var d := _file_dialog(FileDialog.FILE_MODE_SAVE_FILE, "Save galaxy style", "*.galaxy.tres ; Galaxy style")
+	d.current_dir = export_folder
+	d.current_file = galaxy.file_name()
+	d.file_selected.connect(func(path: String) -> void: save_galaxy_style(path))
+	d.popup_centered_ratio(0.6)
+
+
+func _choose_load_style() -> void:
+	var d := _file_dialog(FileDialog.FILE_MODE_OPEN_FILE, "Load galaxy style", "*.galaxy.tres ; Galaxy style")
+	d.current_dir = export_folder
+	d.file_selected.connect(func(path: String) -> void: load_galaxy_style(path))
+	d.popup_centered_ratio(0.6)
+
+
+func save_galaxy_style(path: String) -> Error:
+	if not path.ends_with(".galaxy.tres"):
+		path = path.get_basename().trim_suffix(".galaxy") + ".galaxy.tres"
+	var err := ResourceSaver.save(galaxy, path)
+	_status.text = ("SAVED STYLE %s" % path.get_file()) if err == OK else "COULD NOT SAVE THE STYLE."
+	return err
+
+
+func load_galaxy_style(path: String) -> bool:
+	var style := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as PixelGenGalaxyStyle
+	if style == null:
+		_status.text = "NOT A GALAXY STYLE."
+		return false
+	set_galaxy_style(style)
+	_status.text = "LOADED STYLE %s" % path.get_file()
+	return true
 
 
 # =============================================================================
@@ -1005,6 +1339,13 @@ func _selftest() -> void:
 	_count.text = "2"
 	var results := await export_batch()
 	check.call(results.size() == 2 and Array(results[0].skipped) == [5003], "batch skips the tiny asteroid: %s" % [results.map(func(r): return r.seed)])
+
+	check.call(_galaxy_styles.size() >= 4, "found %d galaxy styles in the build" % _galaxy_styles.size())
+	set_galaxy_style(_galaxy_styles[0].duplicate(true))
+	_galaxy_count.text = "3"
+	_name.text = "galaxy_{n}"
+	var planets := await export_galaxy()
+	check.call(planets.size() == 3 and FileAccess.file_exists(dir.path_join(galaxy.file_name())), "galaxy export: %s" % [planets.map(func(r): return r.type)])
 
 	export_folder = saved_folder
 	for line in lines:

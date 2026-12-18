@@ -159,6 +159,44 @@ func _go() -> void:
 	var results: Array = await app.export_batch()
 	check(results.size() == 3 and Array(results[0].skipped) == [5003], "batch skips seed 5003: %s" % [results.map(func(r): return [r.seed, Array(r.skipped)])])
 
+	# GALAXY tab: grid, opening a planet, export, style files.
+	app._index.text = "21"
+	app._galaxy_count.text = "10"
+	app.set_galaxy_style(app._galaxy_styles[0].duplicate(true))
+	app.show_tab(3)
+	await _frames(2)
+	while app._galaxy_running:
+		await process_frame
+	await _frames(3)
+	check(app._galaxy_grid.visible and not app._preview.visible and app._galaxy_cells.size() == 10, "galaxy grid shows 10 planets")
+	var grid_types: Array = app._galaxy_params.map(func(p): return String(p.generator_id).get_slice(".", 1))
+	check(grid_types == ["no_atmosphere", "no_atmosphere", "no_atmosphere", "no_atmosphere", "lava_world", "no_atmosphere", "asteroid", "asteroid", "gas_giant_1", "lava_world"],
+		"galaxy A planets in the app: %s" % [grid_types])
+	check(app._galaxy_cells[0].label.text == "21" and app._galaxy_cells[9].label.text == "30", "grid numbered 21..30")
+	var third: PixelGenParams = app._galaxy_params[2]
+	app.open_galaxy_planet(2)
+	check(app._tabs[0].visible and app.params.random_seed == third.random_seed and app.params.colors == third.colors \
+		and app._index.text == "23", "clicking planet 23 opens it in PLANET")
+	app._index.text = "21"
+	app._output.select(app._output.get_item_index(2)) # PNG keeps this quick
+	app._name.text = "planet_{n}"
+	var gdir := dir.path_join("galaxy")
+	app.export_folder = gdir
+	app.show_tab(3)
+	while app._galaxy_running:
+		await process_frame
+	var gresults: Array = await app.export_galaxy()
+	check(gresults.size() == 10 and gresults.all(func(r): return r.files.size() == 2), "galaxy export wrote 10 planets + presets")
+	check(FileAccess.file_exists(gdir.path_join("galaxy_a_debris.galaxy.tres")), "galaxy export saved the style file")
+	var p21 := load(gdir.path_join("planet_21.png.pixelgen.tres")) as PixelGenAsset
+	check(p21 != null and p21.params.random_seed == app._galaxy_params[0].random_seed and p21.params.colors == app._galaxy_params[0].colors,
+		"exported planet_21 is the grid's first planet")
+	app.galaxy.galaxy_seed = 999
+	check(app.save_galaxy_style(gdir.path_join("mine.galaxy.tres")) == OK, "style saves")
+	app.set_galaxy_style(app._galaxy_styles[1].duplicate(true))
+	check(app.load_galaxy_style(gdir.path_join("mine.galaxy.tres")) and app.galaxy.galaxy_seed == 999 and app._galaxy_seed.text == "999", "style loads")
+	app.export_folder = dir
+
 	# Settings are remembered in the test settings file, not the user's.
 	app._save_settings()
 	var cfg := ConfigFile.new()

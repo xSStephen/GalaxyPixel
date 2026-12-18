@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_palettes()
 	_params_round_trip()
 	_sheet_layouts()
+	_galaxy_styles()
 	print("unit_tests: %s (%d failures)" % ["PASS" if _fails == 0 else "FAIL", _fails])
 	quit(1 if _fails else 0)
 
@@ -122,3 +123,45 @@ func _sheet_layouts() -> void:
 	_check(asset.output_file() == "planet_21.png" and asset.preset_file() == "planet_21.png.pixelgen.tres", "asset file names")
 	asset.kind = PixelGenAsset.Kind.GIF
 	_check(asset.output_file() == "planet_21.gif", "GIF asset file name")
+
+
+## These lists decide what every built-in galaxy looks like. If they change,
+## galaxies made earlier from a seed come out different.
+func _galaxy_styles() -> void:
+	PixelGenRegistry.find(&"planet.star") # names created in an unusual order must not matter
+	var golden := {
+		"Galaxy A: Debris": ["no_atmosphere", "no_atmosphere", "no_atmosphere", "no_atmosphere", "lava_world", "no_atmosphere", "asteroid", "asteroid", "gas_giant_1", "lava_world"],
+		"Galaxy B: Storms": ["gas_giant_1", "gas_giant_2", "terran_wet", "islands", "islands", "gas_giant_1", "terran_wet", "gas_giant_2", "gas_giant_2", "terran_wet"],
+	}
+	var styles := PixelGenRegistry.galaxy_styles()
+	_check(styles.size() >= 4, "built-in galaxy styles found (%d)" % styles.size())
+	for st in styles:
+		if golden.has(st.display_name):
+			var types := range(10).map(func(i): return String(st.planet_params(i).generator_id).get_slice(".", 1))
+			_check(types == golden[st.display_name], "%s planet types: %s" % [st.display_name, types])
+		for i in 10:
+			var p := st.planet_params(i)
+			_check(st.generator_ids().has(p.generator_id), "%s only uses its own planet types" % st.display_name)
+	# Same style and seed -> same planet, including colours.
+	var a := styles[0].planet_params(3)
+	var b := (styles[0].duplicate(true) as PixelGenGalaxyStyle).planet_params(3)
+	_check(a.random_seed == b.random_seed and a.colors == b.colors, "a copied style gives the same planets")
+	# Weight 0 means never.
+	var only := PixelGenGalaxyStyle.new()
+	only.planet_types = {"planet.lava_world": 1.0, "planet.ice_world": 0.0}
+	_check(range(30).all(func(i): return only.planet_params(i).generator_id == &"planet.lava_world"), "weight 0 is never picked")
+	# Tint 0 keeps the colours; tint 1 puts the palette on the galaxy hue.
+	var lava := PixelGenRegistry.find(&"planet.lava_world").default_colors()
+	_check(PixelGenGalaxyStyle.themed_palette(lava, 0.6, 0.0) == lava, "tint 0 keeps the colours")
+	var blue := PixelGenGalaxyStyle.themed_palette(lava, 0.6, 1.0)
+	var sum := Vector2.ZERO
+	for c in blue:
+		sum += Vector2(cos(TAU * c.h), sin(TAU * c.h)) * c.s * c.v
+	_check(absf(wrapf(sum.angle() / TAU - 0.6, -0.5, 0.5)) < 0.02, "tint 1 centres the palette on the galaxy hue")
+	# Value ranges only touch layers that already vary the value per seed.
+	var storms: PixelGenGalaxyStyle = styles[1]
+	for i in 10:
+		var p := storms.planet_params(i)
+		for key in p.overrides:
+			_check(PixelGenRegistry.find(p.generator_id).seeded_values().has(key), "storm range only on seeded layers (%s)" % key)
+			_check(p.overrides[key] >= 0.28 and p.overrides[key] <= 0.4, "storm cloud cover in range")

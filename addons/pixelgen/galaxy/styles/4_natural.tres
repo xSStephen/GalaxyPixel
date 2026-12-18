@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="PixelGenGalaxyStyle" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/galaxy/galaxy_style.gd" id="1_style"]
+
+[resource]
+script = ExtResource("1_style")
+display_name = "Natural (own colours)"
+galaxy_seed = 1
+planet_types = {
+"planet.terran_wet": 1.0,
+"planet.terran_dry": 1.0,
+"planet.islands": 1.0,
+"planet.no_atmosphere": 1.0,
+"planet.gas_giant_1": 1.0,
+"planet.gas_giant_2": 1.0,
+"planet.ice_world": 1.0,
+"planet.lava_world": 1.0,
+"planet.asteroid": 1.0
+}
+color = Color(0.4, 0.7, 1, 1)
+tint = 0.0
+hue_spread = 0.0
+value_ranges = {
+
+}

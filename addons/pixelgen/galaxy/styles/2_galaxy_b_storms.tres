@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="PixelGenGalaxyStyle" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/galaxy/galaxy_style.gd" id="1_style"]
+
+[resource]
+script = ExtResource("1_style")
+display_name = "Galaxy B: Storms"
+galaxy_seed = 3101
+planet_types = {
+"planet.gas_giant_1": 3.0,
+"planet.gas_giant_2": 2.0,
+"planet.islands": 2.0,
+"planet.terran_wet": 2.0,
+"planet.ice_world": 1.0
+}
+color = Color(0.45, 0.9, 0.7, 1)
+tint = 0.6
+hue_spread = 0.06
+value_ranges = {
+"cloud_cover": Vector2(0.28, 0.4)
+}

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="PixelGenGalaxyStyle" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/galaxy/galaxy_style.gd" id="1_style"]
+
+[resource]
+script = ExtResource("1_style")
+display_name = "Galaxy C: Surface"
+galaxy_seed = 4101
+planet_types = {
+"planet.terran_dry": 3.0,
+"planet.lava_world": 3.0,
+"planet.no_atmosphere": 2.0,
+"planet.ice_world": 1.0,
+"planet.asteroid": 1.0
+}
+color = Color(1, 0.55, 0.25, 1)
+tint = 0.7
+hue_spread = 0.05
+value_ranges = {
+
+}

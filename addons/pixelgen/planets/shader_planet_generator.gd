@@ -112,6 +112,18 @@ func random_colors(rng: PixelGenSeedStream = null) -> PackedColorArray:
 	return cols
 
 
+func seeded_values() -> PackedStringArray:
+	var out := PackedStringArray()
+	for layer in def.layers:
+		for uniform in layer.seeded_ranges:
+			out.append("%s/%s" % [layer.name, uniform])
+	return out
+
+
+func checks_frames() -> bool:
+	return def.min_coverage > 0.0
+
+
 func accepts(frame: Image) -> bool:
 	if def.min_coverage <= 0.0:
 		return true
