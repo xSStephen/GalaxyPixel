@@ -1,6 +1,6 @@
 # Generator core: design
 
-Status: **phases 1–2 done (2026-12-18).** See §10–11 for where the code differs from this plan.
+Status: **phases 1–3 done (2026-12-18).** See §10–12 for where the code differs from this plan.
 
 This document describes how to turn PixelPlanets (12 planet types, each with its own script
 and a GUI built around them) into a **generator core**. The core should make Arkerion's
@@ -353,3 +353,41 @@ How the seed range was chosen (measured, not guessed):
 - **Asteroids:** small and broken-up asteroids are as common with old seeds as with new ones
   (median about 1,350 px either way), so that's the shader, not the seed range. A
   minimum-size rule fits better with batch generation (phase 3).
+
+## 12. Phase 3: exporters and batch
+
+- `core/export/`:
+  - `PixelGenSheetLayout`: columns, rows and margin, plus `arkerion_planet()` (50×3, no margin).
+  - `PixelGenAsset`: params plus kind (PNG, sheet or GIF), layout, file name and fps. It's saved
+    next to each export as `<file>.pixelgen.tres`; this is the sidecar preset from §4.6.
+  - `PixelGenExporter`: `render()`, `save()`, `write_sprite_frames()`, `rebake_folder()`, `batch()`.
+- **Seed rejection:** `PixelGenerator.accepts(frame)` lets batches skip bad seeds. Planets use
+  `PixelGenPlanetDef.min_coverage`, which is set to 0.1 for the Asteroid; 3 of 15 seeds were
+  skipped in testing.
+- `tools/batch_export.gd`: the command-line batch and re-bake tool. It also works in any
+  project that has the add-on.
+- **App:** the PNG, GIF and sheet buttons render through the exporter, write a preset next to
+  each file, and can be cancelled through the baker.
+
+Findings:
+- **How Arkerion reads a sheet** (`AnimatedPlanetSprite` in `menu.gd`): frame size =
+  gcd(width, height), frames = columns × rows, fps = frames / 15. So sheets need square
+  frames, no margin, and columns and rows with no common factor; 50×5 would be read as
+  500 px frames. `check()` enforces this when `arkerion_compatible` is on.
+- **Old sheets jumped.** The old sheet code skipped one frame at the start of every row, so
+  150-frame sheets jumped 3 times per loop. Arkerion's shipped `planet_1.png` and
+  `planet_7.png` show it at the wrap. New sheets use t = i / N and loop seamlessly; the jump
+  from the last frame to the first is no bigger than a normal step.
+- **PNG export** now takes the loop's first frame (t = 0) rather than whatever the live preview
+  showed, so it always matches its preset.
+- **Portability:** a fresh project with only `addons/pixelgen` and `addons/gdgifexporter` on the
+  **Mobile** renderer (Arkerion's) batch-exported fine. Its SpriteFrames loaded with 150 frames,
+  and Arkerion's detection logic read the sheets correctly. Mobile renders differ from
+  Compatibility ones by at most 0.002% of pixels, so a re-bake inside Arkerion is
+  near-identical but not bit-identical.
+- **SpriteFrames** files are written as text, so they work before the sheet has been imported
+  (in a batch run, for example).
+- **GIF export** needs `addons/gdgifexporter` next to `addons/pixelgen`; without it, GIF export
+  returns an error instead of crashing.
+- **Random palettes ignore the planet type**, as the old Random button did; a lava world can
+  come out blue. Themed palettes are `GalaxyStyle`'s job (phase 6).

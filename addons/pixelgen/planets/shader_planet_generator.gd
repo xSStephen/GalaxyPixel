@@ -112,6 +112,19 @@ func random_colors(rng: PixelGenSeedStream = null) -> PackedColorArray:
 	return cols
 
 
+func accepts(frame: Image) -> bool:
+	if def.min_coverage <= 0.0:
+		return true
+	var opaque := 0
+	for y in frame.get_height():
+		for x in frame.get_width():
+			if frame.get_pixel(x, y).a > 0.0:
+				opaque += 1
+	# Compare against the body, not the whole canvas (rings make the frame bigger).
+	var body := frame.get_width() / def.canvas_scale
+	return opaque >= def.min_coverage * body * body
+
+
 func preview_zoom() -> float:
 	return def.gui_zoom
 

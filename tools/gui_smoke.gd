@@ -66,17 +66,31 @@ func _go():
 	for f in DirAccess.get_files_at(TEST_EXPORTS): DirAccess.remove_absolute(TEST_EXPORTS.path_join(f))
 	var bar := ProgressBar.new(); gui.add_child(bar)
 	await gui.export_spritesheet(Vector2(3, 2), bar, 2.0)
+	check(bar.value == 6 and bar.max_value == 6, "sheet progress reached 6/6")
 	await gui.export_gif(4, 0.05, bar)
-	gui._on_ExportPNG_pressed()
+	await gui._on_ExportPNG_pressed()
 	gui._on_OptionButton_item_selected(5)
 	for i in 3: await process_frame
 	await gui.export_spritesheet(Vector2(2, 1), bar, 0.0)
-	var files: PackedStringArray = DirAccess.get_files_at(TEST_EXPORTS)
-	print("exports: ", files)
-	for f in files:
-		if f.ends_with(".png"):
-			var img := Image.load_from_file(TEST_EXPORTS.path_join(f))
-			print("  ", f, " ", img.get_size())
-	check(files.size() == 4, "4 export files")
+	var expected := {
+		"Star - 1234567 - spritesheet.png": Vector2i(608, 406),
+		"Star - 1234567.png": Vector2i(200, 200),
+		"Gas giant 2 - 1234567 - spritesheet.png": Vector2i(600, 300),
+	}
+	for f in expected:
+		var img := Image.load_from_file(TEST_EXPORTS.path_join(f))
+		check(img != null and img.get_size() == expected[f], "%s is %s" % [f, expected[f]])
+		check(FileAccess.file_exists(TEST_EXPORTS.path_join(f + ".pixelgen.tres")), f + " has a preset")
+	var gif := FileAccess.get_file_as_bytes(TEST_EXPORTS.path_join("Star - 1234567.gif"))
+	check(gif.size() > 100 and gif.slice(0, 6).get_string_from_ascii() == "GIF89a", "GIF written")
+	check(FileAccess.file_exists(TEST_EXPORTS.path_join("Star - 1234567.gif.pixelgen.tres")), "GIF has a preset")
+	# Every export must come back identical when re-baked from its preset.
+	var before := {}
+	for f in expected:
+		before[f] = Image.load_from_file(TEST_EXPORTS.path_join(f)).get_data()
+	var report := await PixelGenExporter.rebake_folder(gui.baker, TEST_EXPORTS)
+	check(report.size() == 4 and not "\n".join(report).contains("FAIL"), "re-bake: %s" % [report])
+	for f in expected:
+		check(Image.load_from_file(TEST_EXPORTS.path_join(f)).get_data() == before[f], f + " identical after re-bake")
 	print("gui_smoke: %s (%d failures)" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(1 if fails else 0)

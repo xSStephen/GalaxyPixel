@@ -13,8 +13,6 @@ extends Control
 @onready var layeroptions = $HBoxContainer/Settings/VBoxContainer/LayerOptions
 
 @onready var colorbutton_scene = preload("res://GUI/ColorPickerButton.tscn")
-const GIFExporter = preload("res://addons/gdgifexporter/exporter.gd")
-const MedianCutQuantization = preload("res://addons/gdgifexporter/quantization/median_cut.gd")
 
 ## Every generator the app can show (see PixelGenRegistry).
 var generators: Array[PixelGenerator] = []
@@ -22,6 +20,9 @@ var generators: Array[PixelGenerator] = []
 var gen: PixelGenerator
 var params: PixelGenParams
 var planet_node: Node2D
+## Renders every export off-screen, independent of the preview.
+var baker: PixelGenFrameBaker
+var _progressbar = null
 
 var pixels = 100.0
 var sd = 0
@@ -31,6 +32,9 @@ var chosen_type = "Terran Wet"
 
 func _ready():
 	generators = PixelGenRegistry.all()
+	baker = PixelGenFrameBaker.new()
+	add_child(baker)
+	baker.progress.connect(_on_bake_progress)
 	for g in generators:
 		optionbutton.add_item(g.get_display_name())
 	layeroptions.get_popup().connect("id_pressed", Callable(self, "_on_layer_selected"))
@@ -169,67 +173,60 @@ func _seed_random():
 func _on_Button_pressed():
 	_seed_random()
 
-func _on_ExportPNG_pressed():
-	var frame = gen.frame_size(params)
-	var tex = viewport.get_texture().get_image()
-	var image = Image.create_empty(frame.x, frame.y, false, Image.FORMAT_RGBA8)
-	var source_rect = Rect2(Vector2.ZERO, frame)
-	image.blit_rect(tex, source_rect, Vector2(0,0))
-	
-	save_image(image, chosen_type + " - " + str(sd))
+# --- Exports ----------------------------------------------------------------
+# Exports render through the core (PixelGenExporter), so they match the saved
+# preset exactly. Desktop: written to export_dir together with a
+# "<file>.pixelgen.tres" preset that can re-bake them. Web: downloaded.
 
-func export_spritesheet(sheet_size, progressbar, pixel_margin = 0.0):
-	var frame = gen.frame_size(params)
-	progressbar.max_value = sheet_size.x * sheet_size.y
-	var sheet = Image.create_empty(frame.x * sheet_size.x + sheet_size.x*pixel_margin + pixel_margin,
-				frame.y * sheet_size.y + sheet_size.y*pixel_margin + pixel_margin,
-				false, Image.FORMAT_RGBA8)
-	
-	var index = 0
-	for y in range(sheet_size.y):
-		for x in range(sheet_size.x + 1):
-			gen.set_loop_time(planet_node, lerp(0.0, 1.0, (index)/float((sheet_size.x+1) * sheet_size.y)))
-			await get_tree().process_frame
-			
-			if index != 0:
-				var image = viewport.get_texture().get_image()
-				var source_rect = Rect2(Vector2.ZERO, frame)
-				var destination = Vector2(x - 1,y) * Vector2(frame) + Vector2(x * pixel_margin, (y+1) * pixel_margin)
-				sheet.blit_rect(image, source_rect, destination)
-
-			index +=1
-			progressbar.value = index
-	
-	
-	gen.set_live(planet_node, true)
-	save_image(sheet, chosen_type + " - " + str(sd) + " - spritesheet")
-	$Popup.visible = false
-
-func save_image(img, file_name):
-	_write_export(img.save_png_to_buffer(), file_name + ".png", "image/png")
-
-# Exports go to user://exports on every desktop platform (res:// is read-only
-# in exported builds), and are downloaded by the browser on web.
 var export_dir = "user://exports"
 ## Open the export folder after each export (tests turn this off and use their own folder).
 var reveal_exports = true
 
-func _write_export(bytes: PackedByteArray, file_name: String, mime: String) -> void:
+## A snapshot of what's on screen, to export.
+func _make_asset(kind: PixelGenAsset.Kind, file_name: String) -> PixelGenAsset:
+	var asset := PixelGenAsset.new()
+	asset.params = params.duplicate(true)
+	asset.kind = kind
+	asset.file_name = file_name
+	return asset
+
+func _on_bake_progress(done: int, total: int):
+	if _progressbar:
+		_progressbar.max_value = total
+		_progressbar.value = done
+
+## Returns false if the export was cancelled or failed.
+func _export(asset: PixelGenAsset, progressbar = null) -> bool:
+	_progressbar = progressbar
+	var result = await PixelGenExporter.render(baker, asset)
+	_progressbar = null
+	if result.is_empty():
+		return false
+	if result.has("error"):
+		push_error("Export failed: " + result.error)
+		return false
 	if OS.has_feature("web"):
-		JavaScriptBridge.download_buffer(bytes, file_name, mime)
-		return
-	DirAccess.make_dir_recursive_absolute(export_dir)
-	var path = export_dir.path_join(file_name)
-	var file = FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
-		push_error("Could not write %s: %s" % [path, error_string(FileAccess.get_open_error())])
-		return
-	file.store_buffer(bytes)
-	file.close()
-	var full_path = ProjectSettings.globalize_path(path)
+		var bytes = result.gif if result.has("gif") else result.image.save_png_to_buffer()
+		JavaScriptBridge.download_buffer(bytes, asset.output_file(), "image/gif" if result.has("gif") else "image/png")
+		return true
+	var files = PixelGenExporter.save(asset, result, export_dir)
+	if files.is_empty():
+		return false
+	var full_path = ProjectSettings.globalize_path(files[0])
 	print("Exported ", full_path)
 	if reveal_exports:
 		OS.shell_show_in_file_manager(full_path)
+	return true
+
+## Exports the first frame of the loop (t = 0), so it matches its preset.
+func _on_ExportPNG_pressed():
+	await _export(_make_asset(PixelGenAsset.Kind.PNG, chosen_type + " - " + str(sd)))
+
+func export_spritesheet(sheet_size, progressbar, pixel_margin = 0.0):
+	var asset = _make_asset(PixelGenAsset.Kind.SHEET, chosen_type + " - " + str(sd) + " - spritesheet")
+	asset.layout = PixelGenSheetLayout.grid(int(sheet_size.x), int(sheet_size.y), int(pixel_margin))
+	await _export(asset, progressbar)
+	$Popup.visible = false
 
 func _on_ExportSpriteSheet_pressed():
 	$Panel.visible = false
@@ -262,48 +259,18 @@ func _on_ShouldDither_pressed():
 
 func _on_ExportGIF_pressed():
 	$GifPopup.visible = true
-	cancel_gif = false
 
-var cancel_gif = false
 func export_gif(frames, frame_delay, progressbar):
-	var frame = gen.frame_size(params)
-	var exporter = GIFExporter.new(frame.x, frame.y)
-	progressbar.max_value = frames
-	
-	gen.set_loop_time(planet_node, 0.0)
-	await get_tree().process_frame
-	
-	for i in range(frames):
-		if cancel_gif:
-			progressbar.value = 0
-			gen.set_live(planet_node, true)
-			break;
-			return;
-		
-		gen.set_loop_time(planet_node, lerp(0.0, 1.0, float(i)/float(frames)))
-
-		await get_tree().process_frame
-		
-		var tex = viewport.get_texture().get_image()
-		var image = Image.create_empty(frame.x, frame.y, false, Image.FORMAT_RGBA8)
-		
-		var source_rect = Rect2(Vector2.ZERO, frame)
-		image.blit_rect(tex, source_rect, Vector2(0,0))
-		exporter.add_frame(image, frame_delay, MedianCutQuantization)
-		
-		progressbar.value = i
-	
-	if cancel_gif:
-		return
-	_write_export(exporter.export_file_data(), chosen_type + " - " + str(sd) + ".gif", "image/gif")
-
-	gen.set_live(planet_node, true)
+	var asset = _make_asset(PixelGenAsset.Kind.GIF, chosen_type + " - " + str(sd))
+	asset.gif_frames = int(frames)
+	asset.gif_frame_delay = frame_delay
+	await _export(asset, progressbar)
+	progressbar.value = 0
 	$GifPopup.visible = false
 	progressbar.visible = false
 
-
 func _on_GifPopup_cancel_gif():
-	cancel_gif = true
+	baker.cancel()
 
 func _on_InputPixels_text_changed(text):
 	pixels = int(text)

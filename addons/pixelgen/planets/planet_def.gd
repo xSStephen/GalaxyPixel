@@ -17,6 +17,9 @@ extends Resource
 @export var color_bindings: Array[PixelGenColorBinding]
 ## A PixelGenPaletteRecipe script.
 @export var palette_recipe: Script
+## Batch generation skips seeds whose first frame covers less than this
+## fraction of the body's size_px x size_px square (0 = keep every seed).
+@export_range(0.0, 1.0) var min_coverage := 0.0
 
 
 func get_layer(layer_name: String) -> PixelGenPlanetLayer:

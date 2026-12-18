@@ -41,6 +41,24 @@ node.position = gen.frame_origin(params)
 add_child(node)
 ```
 
+### Batch export
+
+`tools/batch_export.gd` makes many assets at once from consecutive seeds, each with its own
+palette and a `.pixelgen.tres` preset to re-bake it later. Seeds that come out badly (e.g. tiny
+asteroids) are skipped. For example, 10 Arkerion planet sheets (50×3 frames) named `planet_21` to `planet_30`:
+
+```bash
+Godot --path . --script res://tools/batch_export.gd -- --types=planet.lava_world,planet.ice_world,planet.gas_giant_2 --seed=1000 --count=10 --out=res://exports/galaxy_a --name=planet_{n} --index=21 --layout=arkerion
+```
+
+Re-bake a folder after changing a shader or a preset:
+
+```bash
+Godot --path . --script res://tools/batch_export.gd -- --rebake=res://exports/galaxy_a
+```
+
+All options are listed at the top of the script. Every export from the app also writes a preset next to the file.
+
 ### Regression check
 
 `tools/render_planets.gd` renders every planet type at fixed seeds and compares the

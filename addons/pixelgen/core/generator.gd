@@ -70,6 +70,12 @@ func random_colors(_rng: PixelGenSeedStream = null) -> PackedColorArray:
 	return default_colors()
 
 
+## Whether a rendered first frame is good enough to keep. Batch generation
+## skips seeds that fail this (e.g. asteroids that came out too small).
+func accepts(_frame: Image) -> bool:
+	return true
+
+
 ## Preview zoom hint for the standalone app (1, 2 or 2.5).
 func preview_zoom() -> float:
 	return 1.0

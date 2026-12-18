@@ -12,6 +12,7 @@ func _initialize() -> void:
 	_shader_seeds()
 	_palettes()
 	_params_round_trip()
+	_sheet_layouts()
 	print("unit_tests: %s (%d failures)" % ["PASS" if _fails == 0 else "FAIL", _fails])
 	quit(1 if _fails else 0)
 
@@ -99,3 +100,25 @@ func _params_round_trip() -> void:
 		"preset survives save/load")
 	_check(PixelGenParams.new().format_version == 0, "new params default to format 0 (old presets stay old)")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _sheet_layouts() -> void:
+	var ark := PixelGenSheetLayout.arkerion_planet()
+	_check(ark.frame_count() == 150 and ark.sheet_size(Vector2i(100, 100)) == Vector2i(5000, 300), "Arkerion planet sheet is 5000x300")
+	_check(ark.check(Vector2i(100, 100)).is_empty(), "Arkerion layout accepts square 100px frames")
+	_check(ark.check(Vector2i(300, 300)).is_empty(), "Arkerion layout accepts 300px frames (rings)")
+	_check(not ark.check(Vector2i(400, 400)).is_empty(), "sheets over 16384px are refused")
+	var bad := PixelGenSheetLayout.arkerion_planet()
+	bad.rows = 5
+	_check(not bad.check(Vector2i(100, 100)).is_empty(), "Arkerion layout refuses 50x5 (gcd would misread it)")
+	bad.rows = 3
+	bad.margin = 2
+	_check(not bad.check(Vector2i(100, 100)).is_empty(), "Arkerion layout refuses margins")
+	var g := PixelGenSheetLayout.grid(3, 2, 2)
+	_check(g.sheet_size(Vector2i(200, 200)) == Vector2i(608, 406), "grid sheet size with margin")
+	_check(g.frame_position(4, Vector2i(200, 200)) == Vector2i(202 + 2, 200 + 4), "frame 4 sits at column 1, row 1")
+	var asset := PixelGenAsset.new()
+	asset.file_name = "planet_21"
+	_check(asset.output_file() == "planet_21.png" and asset.preset_file() == "planet_21.png.pixelgen.tres", "asset file names")
+	asset.kind = PixelGenAsset.Kind.GIF
+	_check(asset.output_file() == "planet_21.gif", "GIF asset file name")
