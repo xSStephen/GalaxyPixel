@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_sheet_layouts()
 	_galaxy_styles()
 	_enemy_recolor()
+	_enemy_rosters()
 	print("unit_tests: %s (%d failures)" % ["PASS" if _fails == 0 else "FAIL", _fails])
 	quit(1 if _fails else 0)
 
@@ -246,3 +247,63 @@ func _enemy_recolor() -> void:
 		if ref:
 			ref.convert(Image.FORMAT_RGBA8)
 		_check(ref != null and ref.get_data() == (sheets[f] as Image).get_data(), "enemy reference %s" % f)
+
+
+func _enemy_rosters() -> void:
+	var lib := PixelGenSpriteLibrary.new(ProjectSettings.globalize_path(ENEMY_FIXTURES))
+	var gen := PixelGenRecolor.new(lib)
+	var a := PixelGenEnemyRoster.pick(lib, 42)
+	var b := PixelGenEnemyRoster.pick(lib, 42)
+	_check(a.regular == b.regular and a.elite == b.elite and a.mini_boss == b.mini_boss, "same seed, same roster")
+	_check(a.regular.size() == 5 and a.elite.size() == 4 and lib.has(a.mini_boss), "roster has 5 regulars, 4 elites, a mini-boss")
+	for i in 5:
+		_check(lib.designs[a.regular[i]].role == PixelGenSpriteLibrary.ROLES[i], "regular slot %d has role %s" % [i, PixelGenSpriteLibrary.ROLES[i]])
+	var unique := {}
+	for id in a.elite:
+		unique[id] = true
+	_check(unique.size() == 4, "no elite twice in one roster")
+	var before := a.mini_boss
+	a.swap(lib, &"mini_boss", 0, 1)
+	a.swap(lib, &"mini_boss", 0, -1)
+	_check(a.mini_boss == before, "swap forward then back restores the design")
+	a.swap(lib, &"elite", 2, 1)
+	_check(lib.designs[a.elite[2]].kind == &"elite", "swapping an elite gives an elite")
+
+	var sheets := a.sheets(gen)
+	_check((sheets.regular as Image).get_size() == Vector2i(320, 64) and (sheets.elite as Image).get_size() == Vector2i(512, 128) \
+		and (sheets.mini_boss as Image).get_size() == Vector2i(128, 128), "roster sheets in Arkerion's sizes")
+	var first := (sheets.regular as Image).get_region(Rect2i(0, 0, 64, 64))
+	_check(first.get_data() == a.render(gen, a.regular[0]).get_data(), "sheet slot 0 is the grunt design")
+	a.recolor = false
+	_check(a.render(gen, a.elite[0]).get_data() == lib.image(a.elite[0]).get_data(), "recolour off keeps the original pixels")
+	a.recolor = true
+
+	var dir := ProjectSettings.globalize_path("user://unit_test_roster")
+	var files := a.export(gen, dir, "planet_99")
+	_check(files.size() == 4 and FileAccess.file_exists(dir.path_join("planet_99_regular_enemy.png")) \
+		and FileAccess.file_exists(dir.path_join("planet_99_elite_enemy.png")) and FileAccess.file_exists(dir.path_join("planet_99_mini_boss.png")),
+		"roster export writes Arkerion's file names + roster file")
+	var loaded := ResourceLoader.load(dir.path_join("planet_99.roster.tres"), "", ResourceLoader.CACHE_MODE_IGNORE) as PixelGenEnemyRoster
+	_check(loaded != null and loaded.sheets(gen).regular.get_data() == (sheets.regular as Image).get_data(), "roster file re-makes the same sheets")
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(f))
+	DirAccess.remove_absolute(dir)
+
+	# Unify: at 1 every accent lands on the target hue.
+	var p := gen.params_for("elite/testa/0", 0.9, 0.0, 0, 1.0)
+	var img := gen.render_image(p)
+	var off := 0.0
+	for y in img.get_height():
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			if c.a > 0.0 and c.s >= PixelGenRecolor.ACCENT_MIN_SATURATION and c.v >= PixelGenRecolor.ACCENT_MIN_VALUE:
+				off = max(off, absf(wrapf(c.h - 0.9, -0.5, 0.5)))
+	_check(off < 0.02, "unify 1 puts every accent on the target hue (max off %.3f)" % off)
+
+	# Galaxies: one roster per planet; Natural (tint 0) keeps the enemies' own colours.
+	var styles := PixelGenRegistry.galaxy_styles()
+	var rosters := styles[0].enemy_rosters(lib, 3)
+	_check(rosters.size() == 3 and rosters.all(func(r): return r.recolor and r.unify == styles[0].enemy_unify), "galaxy rosters recolour")
+	_check(styles[0].enemy_rosters(lib, 3)[2].elite == rosters[2].elite, "galaxy rosters are the same every time")
+	var natural: PixelGenGalaxyStyle = styles[3]
+	_check(natural.enemy_rosters(lib, 1)[0].recolor == false, "Natural style keeps enemy colours")

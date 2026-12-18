@@ -28,11 +28,35 @@ extends Resource
 ## Start each palette from the planet type's own colours (true) or a random palette from the planet's seed (false).
 @export var start_from_type_colors := true
 
+@export_group("Enemies")
+## Metal tint of the planets' enemies; their accents take the galaxy colour.
+## With tint 0 (planets in their own colours) enemies keep theirs too.
+@export_range(0.0, 1.0) var enemy_tint := 0.15
+## How strongly multi-coloured enemies are pulled onto the galaxy colour (0..1).
+@export_range(0.0, 1.0) var enemy_unify := 0.7
+
 @export_group("Shapes")
 ## Shader value -> Vector2(min, max): narrows a value the planet type already
 ## varies per seed, e.g. {"cloud_cover": Vector2(0.28, 0.4)} for cloudier worlds
 ## (lower cloud_cover = more cloud). Layers that don't vary it are left alone.
 @export var value_ranges: Dictionary = {}
+
+
+## Enemy rosters for planets 1..`count` (see PixelGenEnemyRoster): designs are
+## picked by seed without repeats inside the galaxy while the library has fresh
+## ones, and recoloured to the galaxy colour with a little per-planet variation.
+func enemy_rosters(library: PixelGenSpriteLibrary, count: int) -> Array[PixelGenEnemyRoster]:
+	var used := {}
+	var out: Array[PixelGenEnemyRoster] = []
+	for i in count:
+		var s := PixelGenSeedStream.new(galaxy_seed).derive("planet/%d/enemies" % i)
+		var r := PixelGenEnemyRoster.pick(library, s.derive("designs").next_u32(), used)
+		r.recolor = tint > 0.0
+		r.hue = fposmod(color.h + s.derive("hue").range_f(-hue_spread, hue_spread), 1.0)
+		r.body_tint = enemy_tint
+		r.unify = enemy_unify
+		out.append(r)
+	return out
 
 
 ## A file name for this style, e.g. "galaxy_a_debris.galaxy.tres".

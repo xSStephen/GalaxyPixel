@@ -197,6 +197,54 @@ func _go() -> void:
 	check(app.load_galaxy_style(gdir.path_join("mine.galaxy.tres")) and app.galaxy.galaxy_seed == 999 and app._galaxy_seed.text == "999", "style loads")
 	app.export_folder = dir
 
+	# ENEMY tab on the original fixture sprites.
+	var fixtures := ProjectSettings.globalize_path("res://tools/fixtures/enemies")
+	check(app.set_enemy_folder(fixtures) == 11, "enemy folder with 11 fixture designs")
+	app.show_tab(4)
+	await _frames(3)
+	check(app._enemy_grid.visible and not app._preview.visible and not app._galaxy_grid.visible, "ENEMY tab shows the roster grid")
+	check(app._enemy_cells.size() == 10 and app._enemy_cells.all(func(c): return c.rect.texture != null), "10 enemy cells with sprites")
+	var elite_before: String = app.roster.elite[1]
+	app.swap_enemy(6, 1)
+	check(app.roster.elite[1] != elite_before, "clicking an elite swaps it")
+	app.swap_enemy(6, -1)
+	check(app.roster.elite[1] == elite_before, "right-click swaps it back")
+	(app._enemy_sliders["hue"] as HSlider).value = 0.9
+	(app._enemy_sliders["unify"] as HSlider).value = 1.0
+	await create_timer(0.3).timeout
+	check(is_equal_approx(app.roster.hue, 0.9) and is_equal_approx(app.roster.unify, 1.0), "enemy sliders set the roster")
+	var cell_img: Image = (app._enemy_cells[5].rect.texture as ImageTexture).get_image()
+	check(absf(wrapf(PixelGenRecolor.accent_hue_of(cell_img) - 0.9, -0.5, 0.5)) < 0.02, "enemy cells show the new colour")
+	app._index.text = "21"
+	app._name.text = "planet_{n}"
+	var efiles: PackedStringArray = app.export_enemies()
+	check(efiles.size() == 4 and FileAccess.file_exists(dir.path_join("planet_21_regular_enemy.png")), "EXPORT ENEMIES writes the sheets + roster")
+	check(app.save_roster(dir.path_join("mine.roster.tres")) == OK, "roster saves")
+	app._enemy_seed.text = "999"
+	app._new_roster()
+	check(app.load_roster(dir.path_join("mine.roster.tres")) and app.roster.elite[1] == elite_before and is_equal_approx(app.roster.hue, 0.9), "roster loads")
+	app.match_planet_colour()
+	check(app.roster.recolor, "match planet colour turns recolouring on")
+
+	# GALAXY with enemies: each planet gets its enemy sheets; opening a planet shows its roster.
+	app.set_galaxy_style(app._galaxy_styles[2].duplicate(true))
+	app._galaxy_count.text = "3"
+	app._index.text = "41"
+	app._output.select(app._output.get_item_index(2))
+	var edir := dir.path_join("galaxy_enemies")
+	app.export_folder = edir
+	app.show_tab(3)
+	while app._galaxy_running:
+		await process_frame
+	var gres: Array = await app.export_galaxy()
+	check(gres.size() == 3 and gres.all(func(r): return r.has("enemy_files") and r.enemy_files.size() == 4), "galaxy export writes each planet's enemies")
+	check(FileAccess.file_exists(edir.path_join("planet_43_mini_boss.png")), "galaxy enemies named after the planets")
+	app._index.text = "41"
+	app.open_galaxy_planet(1)
+	var expected_roster: PixelGenEnemyRoster = app.galaxy.enemy_rosters(app.library, 2)[1]
+	check(app.roster.elite == expected_roster.elite and is_equal_approx(app.roster.hue, expected_roster.hue), "opening a galaxy planet shows its enemies")
+	app.export_folder = dir
+
 	# Settings are remembered in the test settings file, not the user's.
 	app._save_settings()
 	var cfg := ConfigFile.new()

@@ -7,6 +7,8 @@ extends Control
 ##   EXPORT  Arkerion sheet / sprite sheet / PNG / GIF into any folder, batches, presets
 ##   GALAXY  a whole galaxy from one seed and a style (planet types + colour theme),
 ##           shown as a grid on the left; click a planet to open it in PLANET
+##   ENEMY   a planet's enemies (5 regulars, 4 elites, mini-boss) recoloured from
+##           hand-made designs in a folder you choose (e.g. Arkerion's enemies)
 ## Everything renders through the pixelgen core (addons/pixelgen), so what you
 ## export is exactly what a saved preset re-bakes.
 ##
@@ -110,6 +112,23 @@ var _galaxy_sliders := {}
 var _galaxy_from_type: Button
 var _galaxy_types: VBoxContainer
 var _galaxy_button: Button
+var _galaxy_enemies: Button
+
+# ENEMY tab
+## Folder with enemy sprites (see PixelGenSpriteLibrary). Remembered between runs.
+var enemy_folder := ""
+var library := PixelGenSpriteLibrary.new()
+var recolor_gen := PixelGenRecolor.new(library)
+var roster: PixelGenEnemyRoster
+var _enemy_grid: Control
+var _enemy_cells: Array[Dictionary] = []
+var _enemy_folder_label: Label
+var _enemy_seed: LineEdit
+var _enemy_recolor: Button
+var _enemy_sliders := {}
+var _enemy_swatch: ColorRect
+var _enemy_button: Button
+var _enemy_timer: Timer
 
 # EXPORT tab
 var _output: OptionButton
@@ -250,6 +269,11 @@ func _build_layout() -> void:
 	_galaxy_grid.visible = false
 	_preview_area.add_child(_galaxy_grid)
 	_preview_area.resized.connect(_layout_galaxy)
+	_enemy_grid = Control.new()
+	_enemy_grid.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_enemy_grid.visible = false
+	_preview_area.add_child(_enemy_grid)
+	_preview_area.resized.connect(_layout_enemies)
 
 	# Right panel: tab buttons, scrolling tab pages, status line.
 	var panel := VBoxContainer.new()
@@ -265,9 +289,9 @@ func _build_layout() -> void:
 	var pages := VBoxContainer.new()
 	pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_child(pages)
-	for i in 4:
+	for i in 5:
 		var b := Button.new()
-		b.text = ["PLANET", "TUNE", "EXPORT", "GALAXY"][i]
+		b.text = ["PLANET", "TUNE", "EXPORT", "GALAXY", "ENEMY"][i]
 		b.toggle_mode = true
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
@@ -289,6 +313,7 @@ func _build_layout() -> void:
 	_build_tune_tab(_tabs[1].get_child(0))
 	_build_export_tab(_tabs[2].get_child(0))
 	_build_galaxy_tab(_tabs[3].get_child(0))
+	_build_enemy_tab(_tabs[4].get_child(0))
 
 	var progress_row := HBoxContainer.new()
 	_progress = ProgressBar.new()
@@ -316,8 +341,11 @@ func show_tab(index: int) -> void:
 		_tabs[i].visible = i == index
 		_tab_buttons[i].set_pressed_no_signal(i == index)
 	# The GALAXY tab shows the whole galaxy on the left instead of one planet.
-	_preview.visible = index != 3
+	_preview.visible = index < 3
 	_galaxy_grid.visible = index == 3
+	_enemy_grid.visible = index == 4
+	if index == 4:
+		refresh_enemies()
 	if index == 3:
 		refresh_galaxy()
 
@@ -877,6 +905,7 @@ func _set_busy(on: bool, message := "") -> void:
 	_export_button.disabled = on
 	_batch_button.disabled = on
 	_galaxy_button.disabled = on
+	_enemy_button.disabled = on
 	_progress.get_parent().visible = on
 	_progress.value = 0
 	if on:
@@ -990,6 +1019,7 @@ func _load_settings() -> void:
 	if _settings.load(settings_path) == OK:
 		export_folder = _settings.get_value("export", "folder", export_folder)
 		palette_from_seed = _settings.get_value("planet", "palette_from_seed", palette_from_seed)
+		enemy_folder = _settings.get_value("enemies", "library", enemy_folder)
 
 
 func _setting(key: String, default: Variant) -> Variant:
@@ -1003,6 +1033,7 @@ func _save_settings() -> void:
 	_settings.set_value("export", "output", _output.get_selected_id())
 	_settings.set_value("export", "name", _name.text)
 	_settings.set_value("planet", "palette_from_seed", palette_from_seed)
+	_settings.set_value("enemies", "library", enemy_folder)
 	_settings.save(settings_path)
 
 
@@ -1076,6 +1107,9 @@ func _build_galaxy_tab(page: VBoxContainer) -> void:
 	_galaxy_types.add_theme_constant_override("separation", 1)
 	page.add_child(_galaxy_types)
 
+	_galaxy_enemies = _toggle(true, func(_on: bool) -> void: pass)
+	_galaxy_enemies.tooltip_text = "Also export each planet's enemies (needs an enemy folder in the ENEMY tab)"
+	page.add_child(_hbox([_label("ENEMIES TOO", true), _galaxy_enemies]))
 	_galaxy_button = _button("EXPORT GALAXY", export_galaxy)
 	page.add_child(_galaxy_button)
 	var export_hint := _label("USES THE EXPORT TAB: OUTPUT, FOLDER, NAME, AND N FOR THE FIRST PLANET.")
@@ -1243,6 +1277,8 @@ func open_galaxy_planet(index: int) -> void:
 		return
 	_index.text = str(int(_index.text) + index)
 	_open_params(_galaxy_params[index].duplicate(true))
+	if not library.ids.is_empty():
+		set_roster(galaxy.enemy_rosters(library, index + 1)[index])
 	show_tab(0)
 	_status.text = "PLANET %s OF THE GALAXY. EXPORT IT FROM THE EXPORT TAB." % _index.text
 
@@ -1253,10 +1289,11 @@ func export_galaxy() -> Array[Dictionary]:
 		return []
 	var count: int = clampi(int(_galaxy_count.text), 1, 60)
 	_set_busy(true, "EXPORTING %d PLANETS…" % count)
+	var with_enemies := _galaxy_enemies.button_pressed and not library.ids.is_empty()
 	var results := await PixelGenExporter.batch_galaxy(baker, galaxy, _make_asset(""), export_folder,
-		count, _name.text, int(_index.text))
+		count, _name.text, int(_index.text), library if with_enemies else null)
 	var written := results.filter(func(r: Dictionary) -> bool: return not r.files.is_empty()).size()
-	_status.text = "SAVED %d PLANETS + STYLE FILE." % written
+	_status.text = "SAVED %d PLANETS%s + STYLE FILE." % [written, " WITH ENEMIES" if with_enemies else ""]
 	_set_busy(false)
 	if written and reveal_exports:
 		OS.shell_open(export_folder)
@@ -1293,6 +1330,239 @@ func load_galaxy_style(path: String) -> bool:
 		return false
 	set_galaxy_style(style)
 	_status.text = "LOADED STYLE %s" % path.get_file()
+	return true
+
+
+# =============================================================================
+# ENEMY tab
+# =============================================================================
+
+## Short enough to fit a grid cell; the full slot name is in the tooltip.
+const ENEMY_SLOT_NAMES := ["GRUNT", "SPREAD", "TANK", "THREAT", "SPICE", "ELITE1", "ELITE2", "ELITE3", "ELITE4", "MINI"]
+const ENEMY_SLOT_TITLES := ["Grunt", "Spreader", "Tank", "Threat", "Spice", "Elite 1", "Elite 2", "Elite 3", "Elite 4", "Mini-boss"]
+
+
+func _build_enemy_tab(page: VBoxContainer) -> void:
+	var hint := _label("A PLANET'S ENEMIES, RECOLOURED FROM HAND-MADE DESIGNS. CLICK ONE ON THE LEFT TO SWAP IT (RIGHT-CLICK: BACK).")
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.modulate.a = 0.6
+	page.add_child(hint)
+
+	page.add_child(_label("ENEMY FOLDER:"))
+	_enemy_folder_label = Label.new()
+	_enemy_folder_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	_enemy_folder_label.modulate.a = 0.8
+	page.add_child(_enemy_folder_label)
+	page.add_child(_button("CHOOSE", _choose_enemy_folder))
+
+	_enemy_seed = LineEdit.new()
+	_enemy_seed.text = "1"
+	_enemy_seed.text_submitted.connect(func(_t: String) -> void: _new_roster())
+	_section(page, "ROSTER SEED:", _hbox([_enemy_seed, _button("RAND", func() -> void:
+		_enemy_seed.text = str(randi() % 2147483647)
+		_new_roster())]))
+
+	_enemy_recolor = _toggle(true, func(on: bool) -> void:
+		roster.recolor = on
+		_queue_enemy_refresh())
+	page.add_child(_hbox([_label("RECOLOUR", true), _enemy_recolor]))
+	_enemy_swatch = ColorRect.new()
+	_enemy_swatch.custom_minimum_size = Vector2(0, 10)
+	page.add_child(_enemy_swatch)
+	for spec in [["hue", "HUE", 1.0], ["body_tint", "METAL TINT", 1.0], ["unify", "UNIFY", 1.0], ["saturation", "SATURATION", 2.0], ["brightness", "BRIGHTNESS", 2.0]]:
+		var prop: String = spec[0]
+		var row := _slider_row(spec[1], 0.0, spec[2], 0.01, 0.0, func(v: float) -> void:
+			roster.set(prop, v)
+			_queue_enemy_refresh())
+		_enemy_sliders[prop] = row.get_child(1)
+		page.add_child(row)
+	page.add_child(_button("MATCH PLANET COLOUR", match_planet_colour))
+
+	_enemy_button = _button("EXPORT ENEMIES", export_enemies)
+	page.add_child(_enemy_button)
+	var export_hint := _label("WRITES <NAME>_REGULAR_ENEMY.PNG, _ELITE_ENEMY.PNG AND _MINI_BOSS.PNG WITH THE EXPORT TAB'S FOLDER AND NAME.")
+	export_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	export_hint.modulate.a = 0.6
+	page.add_child(export_hint)
+	page.add_child(_label("ROSTER FILE:"))
+	page.add_child(_hbox([_button("SAVE", _choose_save_roster), _button("LOAD", _choose_load_roster)]))
+
+	_enemy_timer = Timer.new()
+	_enemy_timer.one_shot = true
+	_enemy_timer.wait_time = 0.12
+	_enemy_timer.timeout.connect(refresh_enemies)
+	add_child(_enemy_timer)
+
+	set_enemy_folder(enemy_folder)
+
+
+## Points the tab at a folder of enemy sprites. Returns the number of designs found.
+func set_enemy_folder(folder: String) -> int:
+	enemy_folder = folder
+	var found := library.scan(folder) if not folder.is_empty() else 0
+	if folder.is_empty():
+		library.ids = PackedStringArray()
+	_enemy_folder_label.text = ("%s (%d DESIGNS)" % [folder.replace(OS.get_environment("HOME"), "~"), found]) if found \
+		else "NONE YET. CHOOSE A FOLDER LIKE FINAL-SPACE/ASSETS/SPRITES/ENEMIES."
+	_new_roster()
+	return found
+
+
+func _new_roster() -> void:
+	var r := PixelGenEnemyRoster.pick(library, int(_enemy_seed.text)) if not library.ids.is_empty() else PixelGenEnemyRoster.new()
+	if roster:
+		for prop in ["recolor", "hue", "body_tint", "unify", "saturation", "brightness"]:
+			r.set(prop, roster.get(prop))
+	else:
+		r.unify = 0.7
+	set_roster(r)
+
+
+## Shows `r` in the ENEMY tab.
+func set_roster(r: PixelGenEnemyRoster) -> void:
+	roster = r
+	for prop in _enemy_sliders:
+		var slider: HSlider = _enemy_sliders[prop]
+		slider.set_value_no_signal(roster.get(prop))
+		(slider.get_parent().get_child(2) as Label).text = _fmt(roster.get(prop), TYPE_FLOAT)
+	_enemy_recolor.set_pressed_no_signal(roster.recolor)
+	_enemy_recolor.text = "ON" if roster.recolor else "OFF"
+	refresh_enemies()
+
+
+func _queue_enemy_refresh() -> void:
+	_enemy_swatch.color = Color.from_hsv(roster.hue, 0.8, 0.9)
+	_enemy_timer.start()
+
+
+## Renders the roster into the cells on the left.
+func refresh_enemies() -> void:
+	if _enemy_grid == null or roster == null:
+		return
+	_enemy_swatch.color = Color.from_hsv(roster.hue, 0.8, 0.9)
+	var slots := roster.slots()
+	while _enemy_cells.size() < ENEMY_SLOT_NAMES.size():
+		var index := _enemy_cells.size()
+		var rect := TextureRect.new()
+		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		rect.mouse_filter = Control.MOUSE_FILTER_STOP
+		rect.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+				swap_enemy(index, 1 if e.button_index == MOUSE_BUTTON_LEFT else -1))
+		var label := _label(ENEMY_SLOT_NAMES[index])
+		label.modulate.a = 0.7
+		rect.add_child(label)
+		_enemy_grid.add_child(rect)
+		_enemy_cells.append({"rect": rect, "label": label})
+	for i in _enemy_cells.size():
+		var rect: TextureRect = _enemy_cells[i].rect
+		if i < slots.size() and library.has(slots[i][2]):
+			rect.texture = ImageTexture.create_from_image(roster.render(recolor_gen, slots[i][2]))
+			rect.tooltip_text = "%s: %s" % [ENEMY_SLOT_TITLES[i], slots[i][2]]
+		else:
+			rect.texture = null
+			rect.tooltip_text = ""
+	_layout_enemies()
+	if not library.ids.is_empty():
+		_status.text = "ROSTER: %d DESIGNS FROM %d. CLICK ONE TO SWAP IT." % [slots.size(), library.ids.size()]
+
+
+func _layout_enemies() -> void:
+	var n := _enemy_cells.size()
+	if n == 0:
+		return
+	# An even grid like the galaxy view: regulars first, then elites and the mini-boss.
+	var area := _preview_area.size
+	var cols: int = clampi(ceili(sqrt(n * area.x / max(area.y, 1.0))), 1, n)
+	var rows := ceili(float(n) / cols)
+	var cell: float = floor(min(area.x / cols, area.y / rows))
+	var offset := ((area - Vector2(cols, rows) * cell) * 0.5).floor()
+	for i in n:
+		var rect: TextureRect = _enemy_cells[i].rect
+		rect.position = offset + Vector2(i % cols, i / cols) * cell + Vector2(2, 2)
+		rect.size = Vector2(cell - 4, cell - 4)
+		var label: Label = _enemy_cells[i].label
+		label.clip_text = true
+		label.size = Vector2(cell - 4, label.size.y)
+
+
+## Swaps the design in slot `index` (0-4 regulars, 5-8 elites, 9 mini-boss).
+func swap_enemy(index: int, step := 1) -> void:
+	if library.ids.is_empty():
+		return
+	var kind := &"regular" if index < 5 else (&"elite" if index < 9 else &"mini_boss")
+	roster.swap(library, kind, index if index < 5 else (index - 5 if index < 9 else 0), step)
+	refresh_enemies()
+
+
+## Sets the enemy hue to the current planet's main colour.
+func match_planet_colour() -> void:
+	var colors := _current_colors()
+	var sum := Vector2.ZERO
+	for c in colors:
+		sum += Vector2(cos(TAU * c.h), sin(TAU * c.h)) * c.s * c.v
+	if sum.length() > 0.0001:
+		roster.hue = fposmod(sum.angle() / TAU, 1.0)
+		roster.recolor = true
+		set_roster(roster)
+
+
+## Writes the roster's sheets and its .roster.tres. Returns the paths written.
+func export_enemies() -> PackedStringArray:
+	if busy or library.ids.is_empty() or OS.has_feature("web"):
+		if library.ids.is_empty():
+			_status.text = "CHOOSE AN ENEMY FOLDER FIRST."
+		return PackedStringArray()
+	var name := _file_name(int(_index.text), params.random_seed)
+	var files := roster.export(recolor_gen, export_folder, name)
+	_status.text = ("SAVED %s ENEMIES (%d FILES)" % [name.to_upper(), files.size()]) if files.size() == 4 else "COULD NOT WRITE TO THE FOLDER."
+	if files.size() == 4 and reveal_exports:
+		OS.shell_show_in_file_manager(files[0])
+	return files
+
+
+func _choose_enemy_folder() -> void:
+	var d := _file_dialog(FileDialog.FILE_MODE_OPEN_DIR, "Enemy sprite folder")
+	if not enemy_folder.is_empty():
+		d.current_dir = enemy_folder
+	d.dir_selected.connect(func(dir: String) -> void:
+		set_enemy_folder(dir)
+		_save_settings())
+	d.popup_centered_ratio(0.6)
+
+
+func _choose_save_roster() -> void:
+	var d := _file_dialog(FileDialog.FILE_MODE_SAVE_FILE, "Save roster", "*.roster.tres ; Enemy roster")
+	d.current_dir = export_folder
+	d.current_file = _file_name(int(_index.text), params.random_seed) + ".roster.tres"
+	d.file_selected.connect(func(path: String) -> void: save_roster(path))
+	d.popup_centered_ratio(0.6)
+
+
+func _choose_load_roster() -> void:
+	var d := _file_dialog(FileDialog.FILE_MODE_OPEN_FILE, "Load roster", "*.roster.tres ; Enemy roster")
+	d.current_dir = export_folder
+	d.file_selected.connect(func(path: String) -> void: load_roster(path))
+	d.popup_centered_ratio(0.6)
+
+
+func save_roster(path: String) -> Error:
+	if not path.ends_with(".roster.tres"):
+		path = path.get_basename().trim_suffix(".roster") + ".roster.tres"
+	var err := ResourceSaver.save(roster, path)
+	_status.text = ("SAVED ROSTER %s" % path.get_file()) if err == OK else "COULD NOT SAVE THE ROSTER."
+	return err
+
+
+func load_roster(path: String) -> bool:
+	var r := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as PixelGenEnemyRoster
+	if r == null:
+		_status.text = "NOT AN ENEMY ROSTER."
+		return false
+	set_roster(r)
+	_status.text = "LOADED ROSTER %s" % path.get_file()
 	return true
 
 
@@ -1340,6 +1610,7 @@ func _selftest() -> void:
 	var results := await export_batch()
 	check.call(results.size() == 2 and Array(results[0].skipped) == [5003], "batch skips the tiny asteroid: %s" % [results.map(func(r): return r.seed)])
 
+	check.call(_tab_buttons.size() == 5 and _tab_buttons[4].text == "ENEMY" and roster != null, "ENEMY tab is there")
 	check.call(_galaxy_styles.size() >= 4, "found %d galaxy styles in the build" % _galaxy_styles.size())
 	set_galaxy_style(_galaxy_styles[0].duplicate(true))
 	_galaxy_count.text = "3"

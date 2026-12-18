@@ -17,6 +17,8 @@ extends PixelGenerator
 ##   accent_brightness  accent brightness scale
 ##   body_tint          0 = metal untouched, 1 = metal fully coloured
 ##   body_hue_offset    body tint hue relative to the new accent hue
+##   accent_unify       0 = accents keep their differences (all move together);
+##                      1 = every accent lands on the new hue (for multi-coloured designs)
 
 ## A pixel is an accent when it is at least this saturated and bright.
 const ACCENT_MIN_SATURATION := 0.35
@@ -30,6 +32,7 @@ const TUNING: Array[Dictionary] = [
 	{"name": "accent_brightness", "type": TYPE_FLOAT, "hint": PROPERTY_HINT_RANGE, "hint_string": "0,2,0.01", "default": 1.0},
 	{"name": "body_tint", "type": TYPE_FLOAT, "hint": PROPERTY_HINT_RANGE, "hint_string": "0,1,0.01", "default": 0.0},
 	{"name": "body_hue_offset", "type": TYPE_FLOAT, "hint": PROPERTY_HINT_RANGE, "hint_string": "-0.5,0.5,0.001", "default": 0.0},
+	{"name": "accent_unify", "type": TYPE_FLOAT, "hint": PROPERTY_HINT_RANGE, "hint_string": "0,1,0.01", "default": 0.0},
 ]
 
 var library: PixelGenSpriteLibrary
@@ -62,7 +65,7 @@ func make_params(random_seed: int) -> PixelGenParams:
 
 
 ## Params that recolour `design` so its accents land on `target_hue` (0..1).
-func params_for(design: String, target_hue: float, body_tint := 0.0, random_seed := 0) -> PixelGenParams:
+func params_for(design: String, target_hue: float, body_tint := 0.0, random_seed := 0, unify := 0.0) -> PixelGenParams:
 	var p := super.make_params(random_seed)
 	p.size_px = library.frame_size(design).x
 	p.overrides["source"] = design
@@ -71,6 +74,8 @@ func params_for(design: String, target_hue: float, body_tint := 0.0, random_seed
 		p.overrides["hue_shift"] = shift
 	if body_tint > 0.0:
 		p.overrides["body_tint"] = body_tint
+	if unify > 0.0:
+		p.overrides["accent_unify"] = unify
 	return p
 
 
@@ -85,7 +90,7 @@ func render_image(p: PixelGenParams, _t := 0.0) -> Image:
 		return Image.create_empty(p.size_px, p.size_px, false, Image.FORMAT_RGBA8)
 	return recolor(library.image(src), library.accent_hue(src),
 		_value(p, "hue_shift"), _value(p, "accent_saturation"), _value(p, "accent_brightness"),
-		_value(p, "body_tint"), _value(p, "body_hue_offset"))
+		_value(p, "body_tint"), _value(p, "body_hue_offset"), _value(p, "accent_unify"))
 
 
 func create_node(p: PixelGenParams) -> Node2D:
@@ -133,10 +138,10 @@ static func accent_hue_of(img: Image) -> float:
 ## original value (no colour-space round trip), so neutral settings return an
 ## identical copy.
 static func recolor(src: Image, own_accent_hue: float, hue_shift := 0.0, accent_saturation := 1.0,
-		accent_brightness := 1.0, body_tint := 0.0, body_hue_offset := 0.0) -> Image:
+		accent_brightness := 1.0, body_tint := 0.0, body_hue_offset := 0.0, accent_unify := 0.0) -> Image:
 	var out := src.duplicate() as Image
 	out.convert(Image.FORMAT_RGBA8)
-	var touch_accent := not is_zero_approx(hue_shift) or accent_saturation != 1.0 or accent_brightness != 1.0
+	var touch_accent := not is_zero_approx(hue_shift) or accent_saturation != 1.0 or accent_brightness != 1.0 or accent_unify > 0.0
 	var touch_body := body_tint > 0.0
 	if not touch_accent and not touch_body:
 		return out
@@ -148,7 +153,11 @@ static func recolor(src: Image, own_accent_hue: float, hue_shift := 0.0, accent_
 				continue
 			if c.s >= ACCENT_MIN_SATURATION and c.v >= ACCENT_MIN_VALUE:
 				if touch_accent:
-					out.set_pixel(x, y, Color.from_hsv(fposmod(c.h + hue_shift, 1.0),
+					var h := c.h + hue_shift
+					if accent_unify > 0.0:
+						# Pull each accent towards the new hue by `accent_unify` of its distance.
+						h = own_accent_hue + hue_shift + wrapf(c.h - own_accent_hue, -0.5, 0.5) * (1.0 - accent_unify)
+					out.set_pixel(x, y, Color.from_hsv(fposmod(h, 1.0),
 						clampf(c.s * accent_saturation, 0.0, 1.0), clampf(c.v * accent_brightness, 0.0, 1.0), c.a))
 			elif touch_body:
 				out.set_pixel(x, y, Color.from_hsv(body_hue,

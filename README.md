@@ -48,7 +48,19 @@ Drag on the planet to move the light. On the right:
   - **EXPORT GALAXY** writes every planet, using the EXPORT tab's output, folder and name, plus a
     `<style>.galaxy.tres` file. **SAVE / LOAD** keeps your own styles.
 
-  The same style and seed always give the same galaxy.
+  The same style and seed always give the same galaxy. With **ENEMIES TOO** on (and an enemy folder chosen in
+  ENEMY), each planet's enemies are exported as well, in the galaxy's colours.
+- **ENEMY**: a planet's enemies, recoloured from hand-made designs. While this tab is open, the left side shows
+  the roster: 5 regulars (grunt, spreader, tank, threat, spice), 4 elites and a mini-boss.
+  - **Enemy folder**: CHOOSE a folder laid out like Arkerion's `assets/sprites/enemies`. It's remembered, and its
+    art is only read, never copied.
+  - **Roster seed** (RAND for a new set). Click a design on the left to swap it for the next one of that kind;
+    right-click goes back.
+  - **Recolour**, **Hue**, **Metal tint**, **Unify** (pulls multi-coloured designs onto the hue),
+    **Saturation**, **Brightness**. **MATCH PLANET COLOUR** takes the hue from the current planet.
+  - **EXPORT ENEMIES** writes `<name>_regular_enemy.png` (5 × 64 px), `<name>_elite_enemy.png` (4 × 128 px),
+    `<name>_mini_boss.png` and a `.roster.tres`, using the EXPORT tab's folder and name.
+  - Opening a planet from the GALAXY grid also shows its enemies here.
 
 Sprite sheets loop seamlessly: frame *i* is at loop time *i / frames*.
 
@@ -84,6 +96,8 @@ Or a whole galaxy, from a built-in style name or a `.galaxy.tres` file:
 ```bash
 Godot --path . --script res://tools/batch_export.gd -- --galaxy="Galaxy B: Storms" --count=10 --out=/abs/folder --name=planet_{n} --index=31
 ```
+
+Add `--library=/abs/final-space/assets/sprites/enemies` to write each planet's enemies too.
 
 Re-bake every `*.pixelgen.tres` in a folder (e.g. after changing a shader):
 
@@ -126,8 +140,8 @@ See `docs/enemy-generator-plan.md` for what's next (rosters, galaxies, an ENEMIE
     `PixelGenRegistry` (lists generators), and `export/` (sheets, GIF, presets, batch).
   - `planets/`: one generic `PixelGenShaderPlanet`, plus a `defs/*.tres` file per planet type, with its
     `shaders/` and colour `recipes/`. **Adding a planet type** means adding a def and a recipe; no new code.
-  - `enemies/`: `PixelGenSpriteLibrary` (base designs read from a folder) and `PixelGenRecolor`
-    (a CPU generator that recolours them exactly).
+  - `enemies/`: `PixelGenSpriteLibrary` (base designs read from a folder), `PixelGenRecolor`
+    (a CPU generator that recolours them exactly) and `PixelGenEnemyRoster` (a planet's enemies).
   - `galaxy/`: `PixelGenGalaxyStyle` (planet types and colour theme) and the built-in `styles/`.
   - `editor/`: an optional PixelGen panel for the Godot editor. It's off; turn it on under
     Project → Project Settings → Plugins.
@@ -170,8 +184,8 @@ Godot --path . --script res://tools/app_smoke.gd -- $PWD/tools/reference
   `tools/reference/`, in both seeding formats. Run it after upgrading Godot or editing a shader. If a
   change is intended, copy the new PNGs from `--out` into `tools/reference/`.
 - **app_smoke**: drives the app through every planet type and control. It checks the preview against the
-  references, every export type, re-bake, presets, batch and the GALAXY tab, and uses its own settings and
-  export folder.
+  references, every export type, re-bake, presets, batch, the GALAXY tab and the ENEMY tab (on the fixture
+  sprites), and uses its own settings and export folder.
 
 ## Credits
 

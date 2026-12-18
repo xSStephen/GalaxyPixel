@@ -1,6 +1,6 @@
 # Enemy generator: plan
 
-Status: **E1 done (2026-12-18); E2 next.** See §6. Builds on the generator core
+Status: **E1–E3 done (2026-12-18).** See §6–7. E4 (kitbashing) and E5 (procedural small stuff) are optional. Builds on the generator core
 (`docs/generator-core-design.md`) and on galaxy styles (§15 there).
 
 ## 1. What Arkerion needs (measured in `final-space`)
@@ -143,3 +143,35 @@ Checked on Arkerion's real art (output kept outside both repos):
     sprite changes colour. Ember's rust-red fourth elite turns fully blue, which reads as a
     deliberate variant.
   - Designs already close to the target hue barely change.
+
+## 7. E2 + E3: rosters, galaxies, the ENEMY tab
+
+- **`enemies/enemy_roster.gd`** (`PixelGenEnemyRoster`) holds:
+  - the designs: 5 regulars (role order), 4 elites and a mini-boss
+  - the colours: `recolor`, `hue`, `body_tint`, `unify`, `saturation`, `brightness`
+  - `pick(library, seed, used)`: by seed, per role, avoiding designs in `used` while the pool has
+    others
+  - `swap()`: next or previous design of the same pool
+  - `sheets()` (Arkerion's sizes) and `export()`, which writes `<name>_regular_enemy.png`,
+    `<name>_elite_enemy.png`, `<name>_mini_boss.png` and `<name>.roster.tres`
+- **Galaxies:** `PixelGenGalaxyStyle.enemy_rosters(library, count)` gives one roster per planet.
+  There are no repeats within a galaxy while the library has fresh designs, and colours follow the
+  galaxy colour with per-planet jitter. New style fields are `enemy_tint` (0.15) and `enemy_unify`
+  (0.7); a style with tint 0 (Natural) leaves enemy colours alone. `batch_galaxy(..., library)` and
+  `batch_export.gd --galaxy ... --library=` also write enemies.
+- **App:**
+  - The ENEMY tab has the folder (remembered), roster seed, a 10-cell grid (click to swap,
+    right-click back), recolour, hue, tint, unify, saturation and brightness, MATCH PLANET COLOUR,
+    EXPORT ENEMIES, and save/load roster.
+  - The GALAXY tab has an ENEMIES TOO switch, and opening a galaxy planet shows its roster.
+  - Recolouring 10 designs on the CPU takes a moment, so slider changes are batched for 0.12 s.
+
+Findings:
+- **Moving all accents by the same amount isn't enough for galaxies.** Many Arkerion designs use
+  two or three accent colours, and after the shift most of them still landed on unrelated hues:
+  Galaxy C's enemies came out purple, green and pink, not orange. **`accent_unify`** (new param)
+  pulls each accent towards the target by that fraction of its distance. Galaxy rosters use 0.7,
+  which made Galaxy C read as one orange-red-gold family. At 0 the old behaviour is kept
+  pixel-for-pixel, so the E1 references are unchanged.
+- **Mini-boss hitboxes** aren't written yet. Arkerion's `mini_boss.gd` has them hand-set per atlas
+  frame, and it needs a change for planets past 20 anyway.

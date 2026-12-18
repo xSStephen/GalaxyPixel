@@ -220,8 +220,12 @@ static func galaxy_planets(baker: PixelGenFrameBaker, style: PixelGenGalaxyStyle
 ## `name_pattern` may use {n} (counting from `first_index`), {seed} and {type}.
 ## The style is saved next to them as "<name>.galaxy.tres" so the galaxy can be
 ## made again. Returns one dictionary per planet: name, type, seed, skipped, files.
+## With a sprite `library`, each planet's enemies are written too (see
+## PixelGenEnemyRoster.export), named after the planet: "<name>_regular_enemy.png" etc.
+## Their paths are in each entry's "enemy_files".
 static func batch_galaxy(baker: PixelGenFrameBaker, style: PixelGenGalaxyStyle, template: PixelGenAsset,
-		dir: String, count: int, name_pattern := "planet_{n}", first_index := 1) -> Array[Dictionary]:
+		dir: String, count: int, name_pattern := "planet_{n}", first_index := 1,
+		library: PixelGenSpriteLibrary = null) -> Array[Dictionary]:
 	var results: Array[Dictionary] = []
 	var size_px := template.params.size_px if template.params else 100
 	var planets := await galaxy_planets(baker, style, count, size_px)
@@ -245,6 +249,11 @@ static func batch_galaxy(baker: PixelGenFrameBaker, style: PixelGenGalaxyStyle, 
 		else:
 			entry.files = save(asset, result, dir)
 		results.append(entry)
+	if library and not library.ids.is_empty():
+		var recolor := PixelGenRecolor.new(library)
+		var rosters := style.enemy_rosters(library, results.size())
+		for i in results.size():
+			results[i]["enemy_files"] = rosters[i].export(recolor, dir, results[i].name)
 	var style_file := dir.path_join(style.file_name())
 	if ResourceSaver.save(style, style_file) != OK:
 		push_error("PixelGen: could not write " + style_file)

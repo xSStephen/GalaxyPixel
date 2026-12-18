@@ -24,7 +24,8 @@ extends SceneTree
 ##   Godot --path . --script res://tools/batch_export.gd -- \
 ##     --galaxy="Galaxy A: Debris" --galaxy-seed=2101 --count=10 \
 ##     --out=/abs/folder --name=planet_{n} --index=21
-##   (--galaxy-seed is optional; --kind/--layout/--size work as above.)
+##   (--galaxy-seed is optional; --kind/--layout/--size work as above.
+##    Add --library=<enemy sprite folder> to write each planet's enemies too.)
 ##
 ## Re-bake every *.pixelgen.tres asset in a folder (add --library=<enemy sprite
 ## folder> when it holds recoloured enemies):
@@ -89,10 +90,12 @@ func _run() -> void:
 			return
 		if args.has("galaxy-seed"):
 			style.galaxy_seed = int(args["galaxy-seed"])
+		var library: PixelGenSpriteLibrary = PixelGenSpriteLibrary.new(args.library) if args.has("library") else null
 		var planets := await PixelGenExporter.batch_galaxy(baker, style, template, args.out,
-			int(args.get("count", "10")), args.get("name", "planet_{n}"), int(args.get("index", "1")))
+			int(args.get("count", "10")), args.get("name", "planet_{n}"), int(args.get("index", "1")), library)
 		for r in planets:
-			print("%s %-16s %-14s seed %d" % ["FAIL" if r.has("error") else "OK  ", r.name, r.type, r.seed])
+			var enemies := "  + %d enemy files" % r.enemy_files.size() if r.has("enemy_files") else ""
+			print("%s %-16s %-14s seed %d%s" % ["FAIL" if r.has("error") else "OK  ", r.name, r.type, r.seed, enemies])
 		print("batch_export: galaxy '%s' (seed %d): %d planets + %s in %s" % [style.display_name, style.galaxy_seed, planets.size(), style.file_name(), args.out])
 		quit(0 if planets.size() == int(args.get("count", "10")) and planets.all(func(r): return not r.files.is_empty()) else 1)
 		return
