@@ -1,112 +1,129 @@
 # PixelPlanets
 
-A collection of Godot shaders to generate pixel planets. Try a web version here: https://deep-fold.itch.io/pixel-planet-generator
+A pixel-art planet generator for macOS, built with Godot 4.7. It's based on
+[PixelPlanets by Deep-Fold](https://github.com/Deep-Fold/PixelPlanets) (MIT) and reworked into a generator core
+(`addons/pixelgen`) for making assets for Arkerion.
 
-The web version only exposes some options, to use all options (noise generation, lighting, colors, etc.) you have to use the actual shaders.
+## Using the app
 
-Ports to other engines:
- * Monogame port by EnthusiastGuy: https://github.com/EnthusiastGuy/MonoGame-Pixel-Planets
- * Unity port by Hmc: https://github.com/hmcGit/UniPixelPlanet
- * Unity port by Marcus-garvey (based on port by Hmc): https://github.com/marcus-garvey/UniPixelPlanet
- * Defold port by Selimanac: https://github.com/selimanac/defold-pixel-planets
- * Javascript port by Timur310: https://github.com/Timur310/PixelPlanets
+Open **`builds/PixelPlanets.app`**: double-click it, or drag it into Applications. (To make or update it,
+see [Building the app](#building-the-app).)
 
-## Development notes
+Drag on the planet to move the light. On the right:
 
-* Built with **Godot 4.7** using the **Compatibility** renderer (also required for web export).
-* Desktop exports (PNG / GIF / spritesheet) are written to `user://exports`
-  (on macOS: `~/Library/Application Support/Godot/app_userdata/PixelPlanets/exports`)
-  and the folder is revealed after each export. On web the browser downloads the file.
+- **PLANET**
+  - **Type**, **Seed** (RAND for a random one), **Pixels**, **Rotation** and **Dither**.
+  - **Colors**: click a swatch to edit it, or use RANDOM / RESET. **FROM SEED** gives every seed its own
+    palette. **IMPORT / EXPORT** copies the colours as hex codes.
+  - **Layers**: switch clouds, rings and so on off and on.
+- **TUNE**: a slider for every shader value of the current planet type (land cutoff, octaves, cloud cover, …).
+  RESET ALL goes back to the defaults. Tuning is saved in presets.
+- **EXPORT**
+  - **Output**:
+    - *Arkerion sheet*: 50×3 frames, exactly what Arkerion loads as `planet_<id>.png`.
+    - *Sprite sheet*: any grid, with an optional gap between frames.
+    - *PNG*: the first frame.
+    - *GIF*: a looping animation.
+  - **Folder**: CHOOSE opens the macOS folder picker, and the app remembers it. You can point it straight
+    at `final-space/assets/sprites/planets`. OPEN shows the folder in Finder.
+  - **Name**: a pattern with `{n}` (the number next to it), `{seed}` and `{type}`, e.g. `planet_{n}`.
+  - **EXPORT** writes the file plus `<file>.pixelgen.tres`, a preset that can recreate it exactly.
+  - **EXPORT BATCH** exports that many planets from the next seeds with the same settings, and skips bad
+    seeds such as tiny asteroids.
+  - **SAVE / LOAD preset** stores or restores the type, seed, colours, tuning and output settings.
 
-### The PixelGen dock (in the Godot editor)
+Sprite sheets loop seamlessly: frame *i* is at loop time *i / frames*.
 
-Turn it on once: **Project → Project Settings → Plugins → PixelGen → Enable**. A **PixelGen** tab
-appears in the right-hand dock, next to Signals and Groups.
+## Building the app
 
-1. Pick a **Type** and a **Seed** (**New** gives a random one). With **Palette from seed** on, the seed also picks the colours.
-2. The preview animates live. Drag on it to move the light.
-3. **Tune in Inspector** shows every setting in the Inspector, including all shader values
-   under *Tuning*, with sliders and revert arrows. The preview follows your edits.
-4. Choose an **Output** (Arkerion planet sheet 50×3, grid sheet, PNG, GIF), a **Folder**, and a **Name**
-   (`{n}`, `{seed}` and `{type}` are filled in), then click **Bake**. **Batch** bakes that many seeds in a row with the same
-   settings and skips bad ones.
-5. Every bake writes `<file>.pixelgen.tres` next to the image. Double-click it later to load it back into
-   the dock, change something, and **Bake** again to replace it.
+You need Godot 4.7.1 and its export templates (Editor → Manage Export Templates). From the project folder:
 
-To use it in another project (e.g. Arkerion), copy `addons/pixelgen` there and enable the plugin.
-Add `addons/gdgifexporter` too if you want GIF output.
+```bash
+/path/to/Godot.app/Contents/MacOS/Godot --headless --path . --export-release "macOS" "$PWD/builds/PixelPlanets.app"
+```
 
-### Code layout
+The preset (`export_presets.cfg`) makes a universal build (Apple Silicon and Intel), ad-hoc signed so it
+runs on your own Mac. Tests, docs and the editor panel are left out. To check a build without its
+window:
 
-* `addons/pixelgen/`: the generator core, meant to be copied into games (Arkerion) as-is.
-  * `core/`: `PixelGenerator` (the interface), `PixelGenParams` (a preset: everything needed to recreate an asset),
-    `PixelGenFrameBaker` (off-screen rendering), `PixelGenRegistry` (lists generators).
-  * `planets/`: one generic `PixelGenShaderPlanet` plus one `defs/*.tres` per planet type, with
-    `shaders/` and colour `recipes/`. **To add a planet type**, add a def (and a recipe); no new code is needed.
-* `GUI/`: the standalone app, which only talks to generators.
-* `docs/generator-core-design.md`: design and roadmap.
+```bash
+builds/PixelPlanets.app/Contents/MacOS/PixelPlanets -- --selftest
+```
 
-Using a planet in a game:
+To work on the app itself, open the project in Godot and press **F5**. The app's code is in `app/`.
+
+## Making many planets from the command line
+
+`tools/batch_export.gd` does the same as EXPORT BATCH, but can mix planet types. This makes 10 Arkerion
+sheets named `planet_21` … `planet_30`:
+
+```bash
+Godot --path . --script res://tools/batch_export.gd -- --types=planet.lava_world,planet.ice_world,planet.gas_giant_2 --seed=1000 --count=10 --out=/abs/folder --name=planet_{n} --index=21 --layout=arkerion
+```
+
+Re-bake every `*.pixelgen.tres` in a folder (e.g. after changing a shader):
+
+```bash
+Godot --path . --script res://tools/batch_export.gd -- --rebake=/abs/folder
+```
+
+All options are listed at the top of the script.
+
+## Code layout
+
+- `app/`: the PixelPlanets app (`App.tscn` and `app.gd`). It only talks to generators.
+- `GUI/`: the app's theme, font images and star particles.
+- `addons/pixelgen/`: the generator core, which can be copied into other Godot projects as-is.
+  - `core/`: `PixelGenerator` (the interface), `PixelGenParams` (everything needed to recreate an asset),
+    `PixelGenSeedStream` (deterministic seeds), `PixelGenFrameBaker` (off-screen rendering),
+    `PixelGenRegistry` (lists generators), and `export/` (sheets, GIF, presets, batch).
+  - `planets/`: one generic `PixelGenShaderPlanet`, plus a `defs/*.tres` file per planet type, with its
+    `shaders/` and colour `recipes/`. **Adding a planet type** means adding a def and a recipe; no new code.
+  - `editor/`: an optional PixelGen panel for the Godot editor. It's off; turn it on under
+    Project → Project Settings → Plugins.
+- `tools/`: the batch tool and the tests.
+- `docs/generator-core-design.md`: design, roadmap and notes for each phase.
+
+Using a planet directly in a game:
 
 ```gdscript
 var gen := PixelGenRegistry.find(&"planet.lava_world")
-var params := gen.make_params(12345)      # or load("res://my_planet.tres")
-params.size_px = 100
-# Optional: the palette from the seed too, so one number gives the whole planet.
-params.colors = gen.random_colors(PixelGenSeedStream.new(12345).derive("palette"))
+var params := gen.make_params(12345)      # or load a saved preset's .params
+params.colors = gen.random_colors(PixelGenSeedStream.new(12345).derive("palette"))  # optional
 var node := gen.create_node(params)       # animates by itself
 node.position = gen.frame_origin(params)
 add_child(node)
 ```
 
-### Batch export
+## Tests
 
-`tools/batch_export.gd` makes many assets at once from consecutive seeds, each with its own
-palette and a `.pixelgen.tres` preset to re-bake it later. Seeds that come out badly (e.g. tiny
-asteroids) are skipped. For example, 10 Arkerion planet sheets (50×3 frames) named `planet_21` to `planet_30`:
-
-```bash
-Godot --path . --script res://tools/batch_export.gd -- --types=planet.lava_world,planet.ice_world,planet.gas_giant_2 --seed=1000 --count=10 --out=res://exports/galaxy_a --name=planet_{n} --index=21 --layout=arkerion
-```
-
-Re-bake a folder after changing a shader or a preset:
-
-```bash
-Godot --path . --script res://tools/batch_export.gd -- --rebake=res://exports/galaxy_a
-```
-
-All options are listed at the top of the script. Every export from the app also writes a preset next to the file.
-
-### Regression check
-
-`tools/render_planets.gd` renders every planet type at fixed seeds and compares the
-result pixel-for-pixel with `tools/reference/`, once with PixelPlanets seeding (format 0) and once with seed streams (format 1, `_f1` files). Run it after upgrading Godot or editing a shader
-(it needs a real renderer, so don't pass `--headless`):
-
-```bash
-Godot --path . --script res://tools/render_planets.gd -- --out=/tmp/pp_render --compare=$PWD/tools/reference
-```
-
-It exits with code 1 and prints `DIFF` lines if anything changed.
-
-The dock has its own self-test, run inside the real editor (the plugin must be enabled). It bakes into
-`res://exports/_pixelgen_selftest`, checks the results, removes them and closes the editor:
-
-```bash
-Godot -e --path . -- --pixelgen-selftest
-```
-
-`tools/unit_tests.gd` checks things that need no renderer: the seed stream's exact numbers,
-palettes, and saving and loading presets:
+Run these from the project folder. All except the unit tests need a real renderer, so don't pass
+`--headless`. Each exits with code 0 when everything passes.
 
 ```bash
 Godot --headless --path . --script res://tools/unit_tests.gd
 ```
 
-`tools/gui_smoke.gd` drives the real app (every generator, every control, preview against the
-references, and exports into `user://test_exports`):
+```bash
+Godot --path . --script res://tools/render_planets.gd -- --out=/tmp/pp_render --compare=$PWD/tools/reference
+```
 
 ```bash
-Godot --path . --script res://tools/gui_smoke.gd -- $PWD/tools/reference
-``` If a change is intended,
-copy the new PNGs from `--out` into `tools/reference/`.
+Godot --path . --script res://tools/app_smoke.gd -- $PWD/tools/reference
+```
+
+- **unit_tests**: the seed stream's exact numbers, palettes, presets and sheet layouts.
+- **render_planets**: renders every planet type at fixed seeds and compares them pixel for pixel with
+  `tools/reference/`, in both seeding formats. Run it after upgrading Godot or editing a shader. If a
+  change is intended, copy the new PNGs from `--out` into `tools/reference/`.
+- **app_smoke**: drives the app through every planet type and control. It checks the preview against the
+  references, every export type, re-bake, presets and batch, and uses its own settings and export folder.
+
+## Credits
+
+The planet shaders and the original app are by **Deep-Fold** (MIT, see `LICENSE`). Ports of the original:
+[MonoGame](https://github.com/EnthusiastGuy/MonoGame-Pixel-Planets),
+[Unity](https://github.com/hmcGit/UniPixelPlanet),
+[Unity (Marcus-garvey)](https://github.com/marcus-garvey/UniPixelPlanet),
+[Defold](https://github.com/selimanac/defold-pixel-planets),
+[JavaScript](https://github.com/Timur310/PixelPlanets).

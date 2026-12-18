@@ -11,22 +11,20 @@ config_version=5
 [application]
 
 config/name="PixelPlanets"
-run/main_scene="res://GUI/GUI.tscn"
+run/main_scene="res://app/App.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.png"
 
 [display]
 
-window/size/viewport_width=512
-window/size/viewport_height=335
-window/size/window_width_override=1024
-window/size/window_height_override=670
+window/size/viewport_width=640
+window/size/viewport_height=400
+window/size/window_width_override=1280
+window/size/window_height_override=800
 window/subwindows/embed_subwindows=false
 window/stretch/mode="canvas_items"
-
-[editor_plugins]
-
-enabled=PackedStringArray("res://addons/pixelgen/plugin.cfg")
+window/stretch/aspect="expand"
+window/stretch/scale_mode="integer"
 
 [importer_defaults]
 
@@ -61,6 +59,7 @@ mouse={
 
 [rendering]
 
+textures/vram_compression/import_etc2_astc=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_environment="res://default_env.tres"

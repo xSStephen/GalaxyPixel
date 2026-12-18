@@ -1,6 +1,6 @@
 # Generator core: design
 
-Status: **phases 1–4 done (2026-12-18).** See §10–13 for where the code differs from this plan.
+Status: **phases 1–5 done (2026-12-18).** See §10–14 for where the code differs from this plan.
 
 This document describes how to turn PixelPlanets (12 planet types, each with its own script
 and a GUI built around them) into a **generator core**. The core should make Arkerion's
@@ -426,3 +426,34 @@ Findings:
   still lists them. Normal use never deletes fresh bakes, so this only affects the self-test.
 - **Exports:** Arkerion only needs the add-on in the editor. Its export presets can leave
   `addons/pixelgen/*` out, unless planets are later generated in-game.
+
+## 14. Phase 5: the PixelPlanets app
+
+Direction change: the **standalone macOS app** is the main tool. The editor panel from phase 4 is
+switched off; its code is kept in `addons/pixelgen/editor/` and can be turned back on under
+Project Settings → Plugins.
+
+- **`app/App.tscn` + `app/app.gd` replace `GUI/`.** Only the theme, images and star particles remain
+  there. The app keeps the retro look on a 640×400 canvas, shown at 2× in a 1280×800 resizable
+  window with whole-number scaling so the pixel font stays crisp. It has three tabs:
+  - **PLANET**: type, seed, pixels, rotation, dither, colours (palette from seed, import/export), layers.
+  - **TUNE**: sliders built from `describe_params()`.
+  - **EXPORT**: Arkerion sheet, sprite sheet, PNG or GIF into a folder picked with the native dialog;
+    name pattern, batch, and save/load presets.
+
+  The export folder, output type, name pattern and palette-from-seed are remembered in
+  `user://settings.cfg`. The default folder is `~/Pictures/PixelPlanets`.
+- **macOS build:** `export_presets.cfg` builds `builds/PixelPlanets.app` (universal, ad-hoc signed,
+  164 MB). Apple Silicon builds need `rendering/textures/vram_compression/import_etc2_astc`; our
+  textures are lossless, so this doesn't change how anything looks.
+- **Checks:**
+  - `-- --selftest` runs inside the built app: it finds 12 generators and checks the Arkerion sheet,
+    GIF, preset round trip and batch.
+  - Frame 0 of the built app's sheet equals the project's own render.
+  - `tools/app_smoke.gd` replaces `gui_smoke.gd`. For all 12 types it checks the preview against
+    both reference sets, every control, every export type, re-bake, presets and batch.
+- **Fixed:** after you switched planet type, the rotation slider kept showing the old value even
+  though the new planet wasn't rotated. Both the old app and the first version of the new one did
+  this. The slider now resets.
+- **Default palette:** new planets open with the planet type's own colours. FROM SEED is off by
+  default, because seed palettes ignore the planet type (§12).
