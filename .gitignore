@@ -7,8 +7,7 @@
 
 # Export
 export.cfg
-export_presets.cfg
-build/
+/builds/
 
 # Mono-specific ignores
 .mono/

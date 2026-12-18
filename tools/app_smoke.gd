@@ -1,0 +1,168 @@
+extends SceneTree
+## Drives the PixelPlanets app (app/App.tscn): every generator, every control,
+## the live preview against tools/reference, every export type, presets and
+## batches. Uses its own settings file and exports into user://test_exports.
+## Needs a real renderer (not --headless):
+##   Godot --path . --script res://tools/app_smoke.gd -- /abs/path/to/tools/reference
+## Exit code: 0 = all checks passed.
+
+const TEST_EXPORTS := "user://test_exports"
+var fails := 0
+
+
+func _initialize() -> void:
+	_go.call_deferred()
+
+
+func check(cond: bool, what: String) -> void:
+	if not cond:
+		fails += 1
+		print("FAIL ", what)
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func _preview_equals(app, ref_path: String) -> bool:
+	app.gen.set_loop_time(app.planet_node, 0.37)
+	await _frames(2)
+	await RenderingServer.frame_post_draw
+	var a: Image = app._viewport.get_texture().get_image()
+	var b := Image.load_from_file(ref_path)
+	a.convert(Image.FORMAT_RGBA8)
+	b.convert(Image.FORMAT_RGBA8)
+	app.gen.set_live(app.planet_node, true)
+	return a.get_size() == b.get_size() and a.get_data() == b.get_data()
+
+
+func _go() -> void:
+	var ref_dir: String = OS.get_cmdline_user_args()[0]
+	var dir := ProjectSettings.globalize_path(TEST_EXPORTS)
+	DirAccess.make_dir_recursive_absolute(dir)
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(f))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_settings.cfg"))
+
+	var app = load("res://app/App.tscn").instantiate()
+	app.settings_path = "user://test_settings.cfg"
+	root.add_child(app)
+	app.reveal_exports = false
+	app.export_folder = dir
+	await _frames(5)
+
+	# Every generator: preview equals both reference sets; every control works.
+	for idx in app.generators.size():
+		app._seed.text = "1234567"
+		app._select_generator(idx)
+		await _frames(3)
+		var g: PixelGenerator = app.gen
+		var name := String(g.get_id()).trim_prefix("planet.").to_pascal_case()
+		check(app.params.format_version == PixelGenParams.CURRENT_FORMAT, name + " uses the current format")
+		check(app._color_flow.get_child_count() == g.default_colors().size(), name + " colour buttons")
+		check(app._layer_flow.get_child_count() == g.layer_names().size(), name + " layer buttons")
+		check(app._tune_box.get_child_count() > g.layer_names().size(), name + " tune rows")
+		app.params.format_version = 0
+		app._apply()
+		check(await _preview_equals(app, ref_dir.path_join("%s_1234567_0p37.png" % name)), name + " preview == format 0 reference")
+		app.params.format_version = 1
+		app._from_seed.button_pressed = true # palette from the seed
+		check(await _preview_equals(app, ref_dir.path_join("%s_1234567_0p37_f1.png" % name)), name + " preview == format 1 reference")
+		app._from_seed.button_pressed = false
+
+		app._rotation.value = 1.0
+		check(app.params.custom_rotation and app.params.rotation == 1.0, name + " rotation")
+		app._dither.button_pressed = false
+		app._dither.button_pressed = true
+		check(app.params.dither, name + " dither toggle")
+		var layer_button: Button = app._layer_flow.get_child(0)
+		layer_button.button_pressed = false
+		check(app.params.hidden_layers.has(g.layer_names()[0]) and not app.planet_node.get_layer_rect(g.layer_names()[0]).visible, name + " hide layer")
+		layer_button.button_pressed = true
+		check(app.params.hidden_layers.is_empty(), name + " show layer")
+		app._pixels.text = "64"
+		app._on_pixels_changed()
+		await _frames(2)
+		check(app._viewport.size == g.frame_size(app.params) and app.params.size_px == 64, name + " pixels")
+		app._pixels.text = "100"
+		app._on_pixels_changed()
+		app._colors_text.text = "#ff0000\n#00ff00"
+		app._apply_colors_text()
+		check(app.params.colors.size() == g.default_colors().size() and app.params.colors[0] == Color.RED, name + " import colours")
+		app._rebuild_colors.call_deferred()
+
+	# Tuning: a TUNE slider writes an override and reaches the shader.
+	app._seed.text = "1234567"
+	app._select_generator(0)
+	await _frames(2)
+	var slider: HSlider = null
+	for row in app._tune_box.get_children():
+		for c in row.get_children():
+			if c is HSlider and slider == null:
+				slider = c
+	slider.value = slider.max_value
+	var key: String = app.params.overrides.keys()[0] if not app.params.overrides.is_empty() else ""
+	check(key != "", "tune slider writes an override")
+	if key != "":
+		var mat: ShaderMaterial = app.planet_node.get_layer_material(key.get_slice("/", 0))
+		check(is_equal_approx(float(mat.get_shader_parameter(key.get_slice("/", 1))), slider.max_value), "tune slider reaches the shader")
+
+	# Exports: Arkerion sheet, grid sheet with gap, PNG, GIF; each with a preset.
+	app._name.text = "planet_{n}"
+	app._index.text = "21"
+	var out := {}
+	for o in [0, 1, 2, 3]:
+		app._output.select(app._output.get_item_index(o))
+		app._cols.text = "3"
+		app._rows.text = "2"
+		app._margin.text = "2"
+		app._gif_frames.text = "4"
+		app._name.text = "out_%d" % o
+		var files: PackedStringArray = await app.export_current()
+		out[o] = files
+		check(files.size() == 2 and files[1].ends_with(".pixelgen.tres"), "export %d wrote file + preset: %s" % [o, files])
+	check(Image.load_from_file(out[0][0]).get_size() == Vector2i(5000, 300), "Arkerion sheet is 5000x300")
+	check(Image.load_from_file(out[1][0]).get_size() == Vector2i(308, 206), "grid sheet 3x2 with 2px gap")
+	check(Image.load_from_file(out[2][0]).get_size() == Vector2i(100, 100), "PNG is 100x100")
+	check(FileAccess.get_file_as_bytes(out[3][0]).slice(0, 6).get_string_from_ascii() == "GIF89a", "GIF written")
+
+	# Re-baking the folder gives identical images.
+	var before := {}
+	for o in [0, 1, 2]:
+		before[o] = Image.load_from_file(out[o][0]).get_data()
+	var report: PackedStringArray = await PixelGenExporter.rebake_folder(app.baker, dir)
+	check(report.size() == 4 and not "\n".join(report).contains("FAIL"), "re-bake: %s" % [report])
+	for o in [0, 1, 2]:
+		check(Image.load_from_file(out[o][0]).get_data() == before[o], "export %d identical after re-bake" % o)
+
+	# Presets: save, change everything, load back.
+	app._select_generator(app.generators.find(PixelGenRegistry.find(&"planet.gas_giant_2")))
+	app._seed.text = "777"
+	app._on_seed_changed()
+	app.params.set("tuning/GasLayers/stretch", 3.5)
+	app._output.select(app._output.get_item_index(1))
+	var preset := dir.path_join("my_planet.pixelgen.tres")
+	check(app.save_preset(preset) == OK, "preset saves")
+	app._select_generator(0)
+	check(app.load_preset(preset), "preset loads")
+	check(app.gen.get_id() == &"planet.gas_giant_2" and app.params.random_seed == 777 and is_equal_approx(app.params.get("tuning/GasLayers/stretch"), 3.5) \
+		and app._output.get_selected_id() == 1 and app._type.selected == app.generators.find(app.gen), "preset restores type, seed, tuning and output")
+
+	# Batch: asteroids from seed 5003; 5003 is too small and gets skipped.
+	app._select_generator(app.generators.find(PixelGenRegistry.find(&"planet.asteroid")))
+	app._output.select(app._output.get_item_index(2))
+	app._seed.text = "5003"
+	app._on_seed_changed()
+	app._name.text = "asteroid_{seed}"
+	app._count.text = "3"
+	var results: Array = await app.export_batch()
+	check(results.size() == 3 and Array(results[0].skipped) == [5003], "batch skips seed 5003: %s" % [results.map(func(r): return [r.seed, Array(r.skipped)])])
+
+	# Settings are remembered in the test settings file, not the user's.
+	app._save_settings()
+	var cfg := ConfigFile.new()
+	check(cfg.load("user://test_settings.cfg") == OK and cfg.get_value("export", "folder") == dir, "settings saved to the test file")
+
+	print("app_smoke: %s (%d failures)" % ["PASS" if fails == 0 else "FAIL", fails])
+	quit(1 if fails else 0)
