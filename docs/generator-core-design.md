@@ -1,0 +1,289 @@
+# Generator core: design
+
+Status: **proposal, 2026-12-18. Nothing built yet.**
+
+This document describes how to turn PixelPlanets (12 planet types, each with its own script
+and a GUI built around them) into a **generator core**. The core should make Arkerion's
+planet and enemy art quickly and reproducibly, and leave room for new kinds of generators.
+
+---
+
+## 1. Goals
+
+1. **Arkerion assets, fast.** The galaxies plan (`final-space/docs/galaxies_plan.md`) adds
+   30 planets in 3 galaxies, each with its own enemies. The generator should produce them in
+   exactly the formats Arkerion already loads (see §2).
+2. **Reproducible.** The same generator, preset and seed give the same pixels on any machine
+   and any Godot version. `tools/render_planets.gd` checks this.
+3. **One core, two front ends.** An editor dock inside Arkerion (the main workflow) and the
+   standalone app (desktop and web, for sharing). Neither contains generation logic.
+4. **Adding a planet type means adding data**, a `.tres` file plus a shader, not a new
+   script and GUI code.
+
+Not goals for now:
+- Generating art while Arkerion runs on phones. Arkerion ships baked sheets, but the core
+  keeps runtime generation possible (§4.2).
+- Matching hand-made enemy art with zero hand-made input (§7).
+
+## 2. What Arkerion needs (observed in `final-space`, Godot 4.7, Mobile renderer)
+
+| Asset | File | Format |
+| --- | --- | --- |
+| Planet | `assets/sprites/planets/planet_<id>.png` | 5000×300 = 50×3 frames of 100 px. This is PixelPlanets' default sprite sheet export. Loaded by `AnimatedPlanetSprite`. |
+| Regular enemy | `assets/sprites/enemies/regular_enemy/<name>_regular_enemy.png` | 64 px frames, 5 per row (e.g. 320×64), rows given by `anim_rows` in the roster |
+| Elite enemy | `assets/sprites/enemies/elite_enemy/<name>_elite_enemy.png` | per-planet sheet |
+| Mini-bosses | `assets/sprites/enemies/mini_bosses.png` | 20×128 px atlas, one per planet |
+| Boss | `assets/sprites/enemies/boss.png` | 128 px |
+
+The project-wide texture filter is nearest. Names come from `PlanetData.get_planet_name(id)`.
+
+## 3. Layout
+
+```
+addons/pixelgen/                 ← the only folder Arkerion copies or submodules (name: open question)
+  plugin.cfg, plugin.gd          editor plugin entry (editor only)
+  core/                          no UI; used by the editor, the app and tests
+    pixel_generator.gd           PixelGenerator base class
+    generator_params.gd          GeneratorParams resource
+    seed_stream.gd               deterministic random numbers
+    palette.gd                   Palette resource + colour recipes
+    frame_baker.gd               off-screen rendering to Images
+    export/                      png, sheet, gif, sprite_frames, sidecar
+  planets/
+    shader_planet_generator.gd   one generic generator for all shader planets
+    shaders/*.gdshader           today's shaders, moved
+    defs/*.tres                  one PlanetDef per planet type
+    recipes/*.gd                 colour recipes (today's randomize_colors)
+  enemies/                       later (§7)
+  editor/                        dock UI
+app/                             standalone GUI (today's GUI/, rebuilt on the core)
+tools/                           render_planets.gd regression test + reference images
+```
+
+Rules: `core/` never references `editor/` or `app/`. Front ends never set shader uniforms
+themselves; they go through a generator.
+
+## 4. Core concepts
+
+### 4.1 `GeneratorParams`: everything needed to recreate an asset
+
+```gdscript
+class_name GeneratorParams extends Resource
+@export var generator_id: StringName        # &"planet.terran_wet"
+@export var seed: int
+@export var size_px: int = 100
+@export var palette: Palette
+@export var light := Vector2(0.39, 0.39)
+@export var rotation := 0.0
+@export var dither := true
+@export var overrides: Dictionary = {}      # only the values the user changed: "Land/river_cutoff": 0.41
+@export var format_version := 1             # bump when output for the same inputs changes on purpose
+```
+
+Saved as a `.tres` preset. In Arkerion, `planet_21.tres` becomes the **source** of planet 21's
+art: re-bake it at 128 px later, tweak one value, or rebuild after a shader fix, with no
+hand-editing of PNGs.
+
+### 4.2 `PixelGenerator`: the interface every generator implements
+
+```gdscript
+class_name PixelGenerator extends RefCounted
+func get_id() -> StringName
+func get_display_name() -> String
+func get_category() -> StringName                    # &"planet", &"star", &"enemy", ...
+func describe_params(p: GeneratorParams) -> Array[Dictionary]   # property-list style dicts (name, type, hint, hint_string)
+func make_params(seed: int) -> GeneratorParams       # defaults + seeded rolls (cloud cover, palette, ...)
+func frame_size(p: GeneratorParams) -> Vector2i      # canvas incl. rings/flares
+func create_node(p: GeneratorParams) -> CanvasItem   # live node: GUI preview, or in-game use
+func apply(node: CanvasItem, p: GeneratorParams)     # push params into an existing node (cheap; used while dragging sliders)
+func set_loop_time(node: CanvasItem, t: float)       # t in [0, 1): frame 0 and frame N line up exactly
+```
+
+There are two families behind the same interface:
+- **Shader generators** (planets, stars, galaxies, black holes) run on the GPU. The node is a
+  `Node2D` with one `ColorRect` per layer, the same as today. Because the node is an ordinary
+  scene, it could run inside Arkerion at runtime if that's ever wanted.
+- **Image generators** (enemies, §7) run on the CPU and build an `Image` directly. Their node
+  is a `Sprite2D`.
+
+Both are exported through `FrameBaker` (§4.5), so every exporter works for every generator.
+
+### 4.3 `PlanetDef`: planets as data
+
+The 12 scripts all do the same thing per layer: set pixels, light, seed, rotation, time,
+dither and colours. They differ only in these places:
+
+| Difference | Where today | Field |
+| --- | --- | --- |
+| Layer drawn bigger than the planet and offset | Ring/Disk ×3 (GasPlanetLayers, BlackHole), Blobs/Flares ×2 (Star) | `PlanetLayer.scale` |
+| Rotation offset | Ring, Disk `+0.7` | `rotation_offset` |
+| Ignores light | BlackHole, Galaxy, Star | `uses_light` |
+| Live animation speed (`0.02`, `0.01`, `0.005`, `0.004`…) | every layer | `live_time_scale` |
+| How loop time is computed: `round(size)*2/time_speed` (most), `314.15*time_speed*0.5` (Ring, Disk), `2π*time_speed` (Galaxy), `1/time_speed` (Star body), drives `rotation` instead of `time` (Asteroid) | `set_custom_time` | `loop_mode` enum |
+| Random value rolled per seed, e.g. `cloud_cover ∈ [0.35, 0.6]` | Rivers, Islands, GasPlanet | `seeded_ranges` |
+| Palette split across layers; one palette feeding two layers; second uniform `dark_colors` | all; GasPlanetLayers | `color_bindings` |
+| Colours come from gradient textures, not colour arrays | Star | `ColorBinding.kind = GRADIENT` |
+| Colour randomiser | each `randomize_colors()` | `palette_recipe` (script) |
+
+```gdscript
+class_name PlanetLayer extends Resource
+enum LoopMode { SIZE_OVER_SPEED, CONSTANT_TIMES_SPEED, TAU_TIMES_SPEED, ONE_OVER_SPEED, ROTATION }
+@export var name: String
+@export var material: ShaderMaterial          # defaults copied from today's .tscn
+@export var scale := 1.0
+@export var rotation_offset := 0.0
+@export var uses_light := true
+@export var live_time_scale := 0.02
+@export var loop_mode := LoopMode.SIZE_OVER_SPEED
+@export var loop_time_scale := 1.0
+@export var seeded_ranges: Dictionary = {}    # "cloud_cover": Vector2(0.35, 0.6)
+
+class_name PlanetDef extends Resource
+@export var id: StringName
+@export var display_name: String
+@export var layers: Array[PlanetLayer]
+@export var canvas_scale := 1.0               # today's relative_scale
+@export var color_bindings: Array[ColorBinding]
+@export var palette_recipe: Script
+```
+
+A single `ShaderPlanetGenerator` reads any `PlanetDef`. The result is 12 scripts → 12 `.tres`
+files and about 6 small recipe scripts (several recipes are near-duplicates).
+
+**Every shader uniform becomes editable for free.** `Shader.get_shader_uniform_list()`
+returns each uniform with its `hint_range`, so `describe_params()` can list all of them
+(octaves, cutoffs, light borders, noise size...). Today's GUI shows only a few, and the
+README says the full set needs editing the shaders by hand. Checked in 4.7.1: for
+`LandRivers.gdshader` this returns all 14 uniforms with type and range.
+
+The generator itself sets `pixels`, `seed`, `time`, `light_origin`, `rotation`,
+`should_dither` and the colour uniforms, so the generated controls hide them. Their shader
+hints aren't reliable anyway: `pixels` says `10..100`, but the app allows 12–5000.
+
+### 4.4 Seeding
+
+Problems today:
+- `sd % 1000 / 100.0` gives only **1,000 distinct noise patterns**. Seeds that are a
+  multiple of 1000 produce a shader seed of 0, which makes the noise flat.
+- All randomness goes through Godot's global generator (`seed()`, `randf()`), so a result
+  depends on everything that ran before it.
+
+Proposal: a `SeedStream` that derives child seeds by key:
+
+```gdscript
+var s := SeedStream.new(params.seed)
+var shader_seed := s.derive("shader:Land").range_f(1.0, 10.0)   # matches the uniform's hint_range(1, 10)
+var cover := s.derive("Cloud/cloud_cover").range_f(0.35, 0.6)
+var palette := recipe.make(s.derive("palette"))
+```
+
+- A child seed is a hash of (seed, key). Adding a new random value later never shifts the
+  ones that already exist, so presets stay stable.
+- This gives about a million shader seeds instead of 1,000. **Must check in phase 2**: the
+  noise is `fract(sin(dot(...)) * 15.5453 * seed)`, and seeds with more decimals could
+  show float-precision artifacts on some GPUs. If they do, quantise to steps of 0.001.
+- `format_version = 0` keeps the old formula, so phase 1 can match today's output exactly.
+
+### 4.5 `FrameBaker`
+
+`FrameBaker` renders off-screen using one `SubViewport` (transparent background, waits for
+`RenderingServer.frame_post_draw`). It's the same approach `render_planets.gd` already uses, and
+it works both in the editor (`@tool`) and in the app.
+
+```gdscript
+signal progress(done: int, total: int)
+func bake(gen: PixelGenerator, p: GeneratorParams, frames: int) -> Array[Image]   # async, loop t = i / frames
+func cancel()
+```
+
+PNG, sprite-sheet and GIF exports, and the regression test, all go through this one code
+path. So if the test passes, the exports are right.
+
+### 4.6 Exporters
+
+| Exporter | Notes |
+| --- | --- |
+| PNG | one frame |
+| Sprite sheet | columns × rows, margin. Preset **"Arkerion planet"**: 50×3 at 100 px. Preset **"Arkerion enemy"**: 5 per row at 64 px. |
+| GIF | bundled gdgifexporter |
+| `SpriteFrames` `.tres` | ready for `AnimatedSprite2D` |
+| Sidecar preset | the `GeneratorParams` saved next to each export, so any shipped PNG can be regenerated |
+| Batch | a list of presets or a range of seeds, with file-name templates such as `planet_{id}.png` and `{name}_regular_enemy.png` |
+
+Output location: `user://exports` in the app, or any `res://` folder when running from the
+editor dock.
+
+## 5. Front ends
+
+**Editor dock (main workflow).** Enable the add-on in Arkerion and a "PixelGen" dock appears:
+- Generator picker, seed field with a dice button, live preview with the light dragged by mouse.
+- Parameters are edited in Godot's **own Inspector**: the dock opens the `GeneratorParams`
+  resource with `EditorInterface.inspect_object()`. No custom parameter UI to build or maintain.
+- "Bake" with target presets, e.g. *Arkerion planet → `res://assets/sprites/planets/planet_{id}.png`*.
+  It saves the sidecar preset too and triggers a reimport.
+
+**Standalone app.** Today's GUI rebuilt on the core. It builds its controls from
+`describe_params()` instead of hard-coded nodes, and the `gui_zoom` match goes away.
+It exports to desktop and web (the web export already works in principle; Compatibility
+renderer is in place).
+
+## 6. Galaxy styles
+
+A `GalaxyStyle` resource ties the art of one galaxy together:
+- a palette family (hue range, saturation, contrast)
+- which planet types may appear, with weights
+- enemy part sets and colour rules (§7)
+- a galaxy seed
+
+"Galaxy A, planets 21–30" then becomes one style plus 10 seeds. That yields 10 planet presets
+and their enemy sheets, all clearly from the same place, and each one can be tweaked
+afterwards.
+
+## 7. Enemies (later; the core is shaped for them now)
+
+Arkerion's enemies are detailed, symmetric 64 px creatures and ships with glowing cores and
+5 animation frames; bosses are 128 px. Noise and masks alone won't reach that level. The
+realistic plan:
+
+1. **Part-based image generator (main path).** Small hand-drawn part libraries: hulls,
+   wings, eyes and cores, tentacles, weapons. Each part has anchor points and is drawn in a
+   greyscale ramp. Per seed, the generator picks parts, mirrors them, places them on anchors
+   and maps the greys to the galaxy palette. Then it adds an outline and shading pass.
+   The 5 frames come from per-part motion: core pulse, wing offsets, tentacle sway.
+   Effort goes into drawing parts once; after that, every planet gets its roster
+   (regular, elite, mini-boss) from a seed.
+2. **Mask-based generator** (classic symmetric random-mask sprites) for cheap variety:
+   small fodder, debris, bullets, pickups.
+3. **Shared post-process stack**, used by both generators and optionally by planets:
+   outline, palette quantise, dither, core glow. Implemented as Image operations or a
+   shader pass inside `FrameBaker`.
+
+## 8. Migration plan
+
+Every phase ends with `tools/render_planets.gd` passing.
+
+| Phase | Work | Changes how things look? |
+| --- | --- | --- |
+| 1 | Create `addons/pixelgen/`. Add `GeneratorParams`, `PixelGenerator`, `FrameBaker` and `ShaderPlanetGenerator`. Convert the 12 planet scenes into `PlanetDef`s. The current GUI calls the core. | **No.** Must match `tools/reference/` pixel-for-pixel (`format_version = 0`). |
+| 2 | `SeedStream` seeding (`format_version = 1`) | Yes, on purpose: new reference images |
+| 3 | Exporters: `SpriteFrames`, sidecar presets, batch, Arkerion sheet presets | No |
+| 4 | Editor dock; try it in a copy of Arkerion on a branch | No |
+| 5 | Standalone GUI built from `describe_params()`; web export | No |
+| 6 | `GalaxyStyle`, then the first enemy generator (part-based) | New output |
+
+Phases 1–3 are the core. Once phase 4 is done, the 30 galaxy planets can be produced inside
+Arkerion.
+
+## 9. Open questions
+
+1. **Add-on name.** `pixelgen` is a placeholder.
+2. **How Arkerion gets the add-on:** git submodule, copy on release, or a script that syncs
+   the folder. Recommendation: submodule, once this repo has a remote.
+3. **Baked or runtime in Arkerion?** Recommendation: baked sheets, matching what's shipped
+   today and kind to phone GPUs and battery. Runtime stays possible.
+4. **Existing 20 planets:** recreate them as presets (only possible if their seeds and
+   colours are known), or leave them as PNGs and use the generator only for new content?
+5. **Planet sheet size:** keep 100 px / 150 frames for new galaxies, or go bigger now that
+   it's a one-click re-bake?
+6. **Enemy parts:** who draws the first part library, and in what style (creatures, ships,
+   or both)? This decides the scope of phase 6.
