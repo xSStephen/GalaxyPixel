@@ -24,6 +24,10 @@ window/size/window_height_override=670
 window/subwindows/embed_subwindows=false
 window/stretch/mode="canvas_items"
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/pixelgen/plugin.cfg")
+
 [importer_defaults]
 
 texture={
