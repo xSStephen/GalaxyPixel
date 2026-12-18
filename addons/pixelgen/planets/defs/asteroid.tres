@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_8iiv7"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_ferpm"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/asteroid.gdshader" id="3_7mgw7"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/asteroid.gd" id="4_302aa"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_w0qd1"]
+
+[sub_resource type="Resource" id="Resource_fh4dh"]
+script = ExtResource("1_8iiv7")
+layers = PackedStringArray("Asteroid")
+count = 3
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_3xre4"]
+shader = ExtResource("3_7mgw7")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0, 0)
+shader_parameter/time_speed = 0.4
+shader_parameter/colors = PackedColorArray(0.639216, 0.654902, 0.760784, 1, 0.298039, 0.407843, 0.521569, 1, 0.227451, 0.247059, 0.368627, 1)
+shader_parameter/size = 5.294
+shader_parameter/octaves = 2
+shader_parameter/seed = 1.567
+shader_parameter/should_dither = true
+
+[sub_resource type="Resource" id="Resource_y22wd"]
+script = ExtResource("2_ferpm")
+name = "Asteroid"
+material = SubResource("ShaderMaterial_3xre4")
+uses_dither = true
+live_time = 0
+loop_time = 5
+
+[resource]
+script = ExtResource("5_w0qd1")
+id = &"planet.asteroid"
+display_name = "Asteroid"
+sort_order = 8
+layers = Array[ExtResource("2_ferpm")]([SubResource("Resource_y22wd")])
+color_bindings = Array[ExtResource("1_8iiv7")]([SubResource("Resource_fh4dh")])
+palette_recipe = ExtResource("4_302aa")

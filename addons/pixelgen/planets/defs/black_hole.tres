@@ -1,0 +1,74 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_jhook"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_5nu4f"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/black_hole.gdshader" id="3_v7wer"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/black_hole_disk.gdshader" id="4_3f84h"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/black_hole.gd" id="5_5n56b"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="6_2u0dm"]
+
+[sub_resource type="Resource" id="Resource_ad5ph"]
+script = ExtResource("1_jhook")
+layers = PackedStringArray("BlackHole")
+count = 3
+
+[sub_resource type="Resource" id="Resource_dl7pg"]
+script = ExtResource("1_jhook")
+layers = PackedStringArray("Disk")
+count = 5
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_632ma"]
+shader = ExtResource("3_v7wer")
+shader_parameter/pixels = 100.0
+shader_parameter/colors = PackedColorArray(0.152941, 0.152941, 0.211765, 1, 1, 1, 0.921569, 1, 0.929412, 0.482353, 0.223529, 1)
+shader_parameter/radius = 0.247
+shader_parameter/light_width = 0.028
+
+[sub_resource type="Resource" id="Resource_yrdah"]
+script = ExtResource("2_5nu4f")
+name = "BlackHole"
+material = SubResource("ShaderMaterial_632ma")
+uses_light = false
+uses_seed = false
+uses_rotation = false
+live_time = 0
+loop_time = 0
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_i20lm"]
+shader = ExtResource("4_3f84h")
+shader_parameter/pixels = 300.0
+shader_parameter/rotation = 0.766
+shader_parameter/light_origin = Vector2(0.607, 0.444)
+shader_parameter/time_speed = 0.2
+shader_parameter/disk_width = 0.065
+shader_parameter/ring_perspective = 14.0
+shader_parameter/should_dither = true
+shader_parameter/colors = PackedColorArray(1, 1, 0.921569, 1, 1, 0.960784, 0.25098, 1, 1, 0.721569, 0.290196, 1, 0.929412, 0.482353, 0.223529, 1, 0.741176, 0.25098, 0.207843, 1)
+shader_parameter/n_colors = 5
+shader_parameter/size = 6.598
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 8.175
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_yif7y"]
+script = ExtResource("2_5nu4f")
+name = "Disk"
+material = SubResource("ShaderMaterial_i20lm")
+scale = 3.0
+rotation_offset = 0.7
+uses_light = false
+uses_dither = true
+live_time = 2
+live_time_scale = 0.004
+loop_time = 2
+
+[resource]
+script = ExtResource("6_2u0dm")
+id = &"planet.black_hole"
+display_name = "Black Hole"
+sort_order = 9
+layers = Array[ExtResource("2_5nu4f")]([SubResource("Resource_yrdah"), SubResource("Resource_yif7y")])
+canvas_scale = 2.0
+gui_zoom = 2.0
+color_bindings = Array[ExtResource("1_jhook")]([SubResource("Resource_ad5ph"), SubResource("Resource_dl7pg")])
+palette_recipe = ExtResource("5_5n56b")

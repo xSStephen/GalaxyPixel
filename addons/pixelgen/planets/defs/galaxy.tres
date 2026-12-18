@@ -1,0 +1,50 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_p3jbe"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_innwf"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/galaxy.gdshader" id="3_l05jx"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/galaxy.gd" id="4_0j32v"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_utb4t"]
+
+[sub_resource type="Resource" id="Resource_3c8kd"]
+script = ExtResource("1_p3jbe")
+layers = PackedStringArray("Galaxy")
+count = 7
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_3feyc"]
+shader = ExtResource("3_l05jx")
+shader_parameter/pixels = 200.0
+shader_parameter/rotation = 0.674
+shader_parameter/time_speed = 1.0
+shader_parameter/dither_size = 2.0
+shader_parameter/should_dither = true
+shader_parameter/colors = PackedColorArray(1, 1, 0.921569, 1, 1, 0.913725, 0.552941, 1, 0.709804, 0.878431, 0.4, 1, 0.396078, 0.647059, 0.4, 1, 0.223529, 0.364706, 0.392157, 1, 0.196078, 0.223529, 0.301961, 1, 0.196078, 0.160784, 0.278431, 1)
+shader_parameter/n_colors = 6
+shader_parameter/size = 7.0
+shader_parameter/OCTAVES = 1
+shader_parameter/seed = 5.881
+shader_parameter/time = 0.0
+shader_parameter/tilt = 3.0
+shader_parameter/n_layers = 4.0
+shader_parameter/layer_height = 0.4
+shader_parameter/zoom = 1.375
+shader_parameter/swirl = -9.0
+
+[sub_resource type="Resource" id="Resource_0frnv"]
+script = ExtResource("2_innwf")
+name = "Galaxy"
+material = SubResource("ShaderMaterial_3feyc")
+uses_light = false
+uses_dither = true
+live_time_scale = 0.04
+loop_time = 3
+
+[resource]
+script = ExtResource("5_utb4t")
+id = &"planet.galaxy"
+display_name = "Galaxy"
+sort_order = 10
+layers = Array[ExtResource("2_innwf")]([SubResource("Resource_0frnv")])
+gui_zoom = 2.5
+color_bindings = Array[ExtResource("1_p3jbe")]([SubResource("Resource_3c8kd")])
+palette_recipe = ExtResource("4_0j32v")

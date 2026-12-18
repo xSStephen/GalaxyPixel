@@ -1,5 +1,5 @@
 extends SceneTree
-## Renders every planet type with fixed seeds to PNG, and optionally compares
+## Renders every generator in PixelGenRegistry with fixed seeds to PNG, and optionally compares
 ## the result against a reference folder. Used as a regression check when
 ## upgrading Godot or touching shaders.
 ##
@@ -8,20 +8,6 @@ extends SceneTree
 ## Also encodes a small GIF with the bundled gdgifexporter as a smoke test.
 ## Exit code: 0 = rendered (and matched, if comparing), 1 = mismatch or error.
 
-const PLANETS := {
-	"TerranWet": "res://Planets/Rivers/Rivers.tscn",
-	"TerranDry": "res://Planets/DryTerran/DryTerran.tscn",
-	"Islands": "res://Planets/LandMasses/LandMasses.tscn",
-	"NoAtmosphere": "res://Planets/NoAtmosphere/NoAtmosphere.tscn",
-	"GasGiant1": "res://Planets/GasPlanet/GasPlanet.tscn",
-	"GasGiant2": "res://Planets/GasPlanetLayers/GasPlanetLayers.tscn",
-	"IceWorld": "res://Planets/IceWorld/IceWorld.tscn",
-	"LavaWorld": "res://Planets/LavaWorld/LavaWorld.tscn",
-	"Asteroid": "res://Planets/Asteroids/Asteroid.tscn",
-	"BlackHole": "res://Planets/BlackHole/BlackHole.tscn",
-	"Galaxy": "res://Planets/Galaxy/Galaxy.tscn",
-	"Star": "res://Planets/Star/Star.tscn",
-}
 const SEEDS := [1234567, 42424242]
 const TIMES := [0.0, 0.37]
 const PIXELS := 100
@@ -48,35 +34,21 @@ func _run() -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(out_dir)
 
-	var vp := SubViewport.new()
-	vp.transparent_bg = true
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	root.add_child(vp)
+	var baker := PixelGenFrameBaker.new()
+	root.add_child(baker)
 
 	var written: Array[String] = []
-	for planet_name in PLANETS:
-		var scene: PackedScene = load(PLANETS[planet_name])
+	for gen in PixelGenRegistry.all():
+		# File names predate the add-on: "planet.gas_giant_1" -> "GasGiant1".
+		var file_prefix := String(gen.get_id()).trim_prefix("planet.").to_pascal_case()
 		for sd in SEEDS:
-			for t in TIMES:
-				var p = scene.instantiate()
-				vp.add_child(p)
-				seed(sd)
-				p.set_seed(sd)
-				p.set_pixels(PIXELS)
-				p.position = PIXELS * 0.5 * (p.relative_scale - 1) * Vector2.ONE
-				p.set_dither(true)
-				p.override_time = true
-				p.set_custom_time(t)
-				vp.size = Vector2i(Vector2(PIXELS, PIXELS) * p.relative_scale)
-				for i in 3:
-					await process_frame
-				await RenderingServer.frame_post_draw
-				var img := vp.get_texture().get_image()
-				var file := "%s_%d_%s.png" % [planet_name, sd, str(t).replace(".", "p")]
-				img.save_png(out_dir.path_join(file))
+			var params := gen.make_params(sd)
+			params.size_px = PIXELS
+			var images := await baker.bake(gen, params, PackedFloat64Array(TIMES))
+			for i in TIMES.size():
+				var file := "%s_%d_%s.png" % [file_prefix, sd, str(TIMES[i]).replace(".", "p")]
+				images[i].save_png(out_dir.path_join(file))
 				written.append(file)
-				vp.remove_child(p)
-				p.free()
 
 	print("render_planets: wrote %d images to %s" % [written.size(), out_dir])
 

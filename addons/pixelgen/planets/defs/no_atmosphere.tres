@@ -1,0 +1,66 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_67xrk"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_82bhf"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/no_atmosphere.gdshader" id="3_ot5aq"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/craters.gdshader" id="4_4f3bq"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/no_atmosphere.gd" id="5_eeqog"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="6_afw0x"]
+
+[sub_resource type="Resource" id="Resource_3bk4f"]
+script = ExtResource("1_67xrk")
+layers = PackedStringArray("Ground")
+count = 3
+
+[sub_resource type="Resource" id="Resource_71k4w"]
+script = ExtResource("1_67xrk")
+layers = PackedStringArray("Craters")
+count = 2
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_gjq1x"]
+shader = ExtResource("3_ot5aq")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.25, 0.25)
+shader_parameter/time_speed = 0.4
+shader_parameter/dither_size = 2.0
+shader_parameter/light_border_1 = 0.615
+shader_parameter/light_border_2 = 0.729
+shader_parameter/colors = PackedColorArray(0.639216, 0.654902, 0.760784, 1, 0.298039, 0.407843, 0.521569, 1, 0.227451, 0.247059, 0.368627, 1)
+shader_parameter/size = 8.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.012
+shader_parameter/time = 0.0
+shader_parameter/should_dither = true
+
+[sub_resource type="Resource" id="Resource_uur7m"]
+script = ExtResource("2_82bhf")
+name = "Ground"
+material = SubResource("ShaderMaterial_gjq1x")
+uses_dither = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_j8mj3"]
+shader = ExtResource("4_4f3bq")
+shader_parameter/pixels = 87.419
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.25, 0.25)
+shader_parameter/time_speed = 0.001
+shader_parameter/light_border = 0.465
+shader_parameter/colors = PackedColorArray(0.298039, 0.407843, 0.521569, 1, 0.227451, 0.247059, 0.368627, 1)
+shader_parameter/size = 5.0
+shader_parameter/seed = 4.517
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_475lv"]
+script = ExtResource("2_82bhf")
+name = "Craters"
+material = SubResource("ShaderMaterial_j8mj3")
+
+[resource]
+script = ExtResource("6_afw0x")
+id = &"planet.no_atmosphere"
+display_name = "No atmosphere"
+sort_order = 3
+layers = Array[ExtResource("2_82bhf")]([SubResource("Resource_uur7m"), SubResource("Resource_475lv")])
+color_bindings = Array[ExtResource("1_67xrk")]([SubResource("Resource_3bk4f"), SubResource("Resource_71k4w")])
+palette_recipe = ExtResource("5_eeqog")

@@ -1,0 +1,92 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_kcljl"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_koqjd"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/no_atmosphere.gdshader" id="3_htqw3"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/craters.gdshader" id="4_8ofkb"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/lava_rivers.gdshader" id="5_e0bvm"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/lava_world.gd" id="6_1vuix"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="7_l8nhb"]
+
+[sub_resource type="Resource" id="Resource_g2nsg"]
+script = ExtResource("1_kcljl")
+layers = PackedStringArray("Land")
+count = 3
+
+[sub_resource type="Resource" id="Resource_hhgd8"]
+script = ExtResource("1_kcljl")
+layers = PackedStringArray("Craters")
+count = 2
+
+[sub_resource type="Resource" id="Resource_378yo"]
+script = ExtResource("1_kcljl")
+layers = PackedStringArray("LavaRivers")
+count = 3
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ysvi1"]
+shader = ExtResource("3_htqw3")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.3, 0.3)
+shader_parameter/time_speed = 0.2
+shader_parameter/dither_size = 2.0
+shader_parameter/light_border_1 = 0.4
+shader_parameter/light_border_2 = 0.6
+shader_parameter/colors = PackedColorArray(0.560784, 0.301961, 0.341176, 1, 0.321569, 0.2, 0.247059, 1, 0.239216, 0.160784, 0.211765, 1)
+shader_parameter/size = 10.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.551
+shader_parameter/time = 0.0
+shader_parameter/should_dither = true
+
+[sub_resource type="Resource" id="Resource_7ktf5"]
+script = ExtResource("2_koqjd")
+name = "Land"
+material = SubResource("ShaderMaterial_ysvi1")
+uses_dither = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_shye5"]
+shader = ExtResource("4_8ofkb")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.3, 0.3)
+shader_parameter/time_speed = 0.2
+shader_parameter/light_border = 0.4
+shader_parameter/colors = PackedColorArray(0.321569, 0.2, 0.247059, 1, 0.239216, 0.160784, 0.211765, 1)
+shader_parameter/size = 3.5
+shader_parameter/seed = 1.561
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_rvvp3"]
+script = ExtResource("2_koqjd")
+name = "Craters"
+material = SubResource("ShaderMaterial_shye5")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_kucow"]
+shader = ExtResource("5_e0bvm")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.3, 0.3)
+shader_parameter/time_speed = 0.2
+shader_parameter/light_border_1 = 0.019
+shader_parameter/light_border_2 = 0.036
+shader_parameter/river_cutoff = 0.579
+shader_parameter/colors = PackedColorArray(1, 0.537255, 0.2, 1, 0.901961, 0.270588, 0.223529, 1, 0.678431, 0.184314, 0.270588, 1)
+shader_parameter/size = 10.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 2.527
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_c50tw"]
+script = ExtResource("2_koqjd")
+name = "LavaRivers"
+material = SubResource("ShaderMaterial_kucow")
+
+[resource]
+script = ExtResource("7_l8nhb")
+id = &"planet.lava_world"
+display_name = "Lava World"
+sort_order = 7
+layers = Array[ExtResource("2_koqjd")]([SubResource("Resource_7ktf5"), SubResource("Resource_rvvp3"), SubResource("Resource_c50tw")])
+color_bindings = Array[ExtResource("1_kcljl")]([SubResource("Resource_g2nsg"), SubResource("Resource_hhgd8"), SubResource("Resource_378yo")])
+palette_recipe = ExtResource("6_1vuix")

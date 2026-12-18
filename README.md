@@ -18,6 +18,27 @@ Ports to other engines:
   (on macOS: `~/Library/Application Support/Godot/app_userdata/PixelPlanets/exports`)
   and the folder is revealed after each export. On web the browser downloads the file.
 
+### Code layout
+
+* `addons/pixelgen/`: the generator core, meant to be copied into games (Arkerion) as-is.
+  * `core/`: `PixelGenerator` (the interface), `PixelGenParams` (a preset: everything needed to recreate an asset),
+    `PixelGenFrameBaker` (off-screen rendering), `PixelGenRegistry` (lists generators).
+  * `planets/`: one generic `PixelGenShaderPlanet` plus one `defs/*.tres` per planet type, with
+    `shaders/` and colour `recipes/`. **To add a planet type**, add a def (and a recipe); no new code is needed.
+* `GUI/`: the standalone app, which only talks to generators.
+* `docs/generator-core-design.md`: design and roadmap.
+
+Using a planet in a game:
+
+```gdscript
+var gen := PixelGenRegistry.find(&"planet.lava_world")
+var params := gen.make_params(12345)      # or load("res://my_planet.tres")
+params.size_px = 100
+var node := gen.create_node(params)       # animates by itself
+node.position = gen.frame_origin(params)
+add_child(node)
+```
+
 ### Regression check
 
 `tools/render_planets.gd` renders every planet type at fixed seeds and compares the
@@ -28,5 +49,12 @@ result pixel-for-pixel with `tools/reference/`. Run it after upgrading Godot or 
 Godot --path . --script res://tools/render_planets.gd -- --out=/tmp/pp_render --compare=$PWD/tools/reference
 ```
 
-It exits with code 1 and prints `DIFF` lines if anything changed. If a change is intended,
+It exits with code 1 and prints `DIFF` lines if anything changed.
+
+`tools/gui_smoke.gd` drives the real app (every generator, every control, preview against the
+references, and exports into `user://test_exports`):
+
+```bash
+Godot --path . --script res://tools/gui_smoke.gd -- $PWD/tools/reference
+``` If a change is intended,
 copy the new PNGs from `--out` into `tools/reference/`.

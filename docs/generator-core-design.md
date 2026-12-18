@@ -1,6 +1,6 @@
 # Generator core: design
 
-Status: **proposal, 2026-12-18. Nothing built yet.**
+Status: **phase 1 done (2026-12-18).** See §10 for where the code differs from this plan.
 
 This document describes how to turn PixelPlanets (12 planet types, each with its own script
 and a GUI built around them) into a **generator core**. The core should make Arkerion's
@@ -287,3 +287,40 @@ Arkerion.
    it's a one-click re-bake?
 6. **Enemy parts:** who draws the first part library, and in what style (creatures, ships,
    or both)? This decides the scope of phase 6.
+
+## 10. Phase 1: what was built
+
+- `addons/pixelgen/core/`: `PixelGenParams`, `PixelGenerator`, `PixelGenFrameBaker`,
+  `PixelGenPaletteRecipe`, `PixelGenRegistry`.
+- `addons/pixelgen/planets/`: `PixelGenPlanetDef`, `PixelGenPlanetLayer`, `PixelGenColorBinding`,
+  `PixelGenPlanetNode`, `PixelGenShaderPlanet`; 12 defs in `defs/`, 19 shaders in `shaders/`
+  (2 of them pulled out of the old scenes, where they were embedded), and 12 recipes in `recipes/`.
+- The old `Planets/` folder (12 scenes, 13 scripts) is gone. The app (`GUI/GUI.gd`) only talks
+  to generators.
+- `tools/render_planets.gd` renders through `PixelGenFrameBaker`. `tools/gui_smoke.gd` drives
+  the real app: every generator, every control, preview against the references, and exports.
+
+Where the code differs from §4:
+- **Class names have a `PixelGen` prefix** (except `PixelGenerator`), so they can't clash with
+  Arkerion's own classes once the add-on is copied in.
+- `seed` → `random_seed`, so it doesn't hide Godot's global `seed()`.
+- The palette is a plain `colors: PackedColorArray` for now. The `Palette` resource arrives
+  together with `SeedStream` in phase 2.
+- Light and rotation are opt-in (`custom_light`, `custom_rotation`). Each layer has its own
+  default (Terran Wet's land is tilted 0.2 and its clouds 0), so "not set" has to stay
+  different from any value.
+- `preview_zoom()` lives on the generator until phase 5 removes the app's zoom table.
+
+Findings:
+- **Three reference images were wrong.** Each was the first capture of a freshly created
+  old-style scene, which came out blank or half-drawn (Terran Wet and Ice World at seed
+  1234567, t = 0, and Galaxy). Rendering the old scenes again with that fixed produced exactly
+  what the core produces, so those 3 references were replaced. All 48 now match.
+- **Two colour bugs went away** with colour bindings:
+  - Gas giant 2 showed 12 colour buttons, but only the first 6 did anything; now it shows 6.
+  - Star wrote 5 colours into a 4-colour array, so the flare colours were shifted; now each
+    layer gets exactly its own colours.
+
+  Default renders are unchanged; only colour editing and randomising behave differently.
+- Galaxy's colour recipe makes 6 colours for a 7-colour array (the shader only reads 6).
+  `random_colors()` fills the rest from the defaults.

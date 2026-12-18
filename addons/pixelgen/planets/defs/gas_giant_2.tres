@@ -1,0 +1,87 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_lww1r"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_qkhp3"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/gas_layers.gdshader" id="3_jpo8c"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/gas_ring.gdshader" id="4_v161g"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/gas_giant_2.gd" id="5_obx3x"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="6_f1bbw"]
+
+[sub_resource type="Resource" id="Resource_4nx1w"]
+script = ExtResource("1_lww1r")
+layers = PackedStringArray("GasLayers", "Ring")
+count = 3
+
+[sub_resource type="Resource" id="Resource_gjn72"]
+script = ExtResource("1_lww1r")
+layers = PackedStringArray("GasLayers", "Ring")
+uniform = &"dark_colors"
+count = 3
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_yxq4f"]
+shader = ExtResource("3_jpo8c")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/cloud_cover = 0.61
+shader_parameter/light_origin = Vector2(-0.1, 0.3)
+shader_parameter/time_speed = 0.05
+shader_parameter/stretch = 2.204
+shader_parameter/cloud_curve = 1.376
+shader_parameter/light_border_1 = 0.52
+shader_parameter/light_border_2 = 0.62
+shader_parameter/bands = 0.892
+shader_parameter/should_dither = true
+shader_parameter/n_colors = 3
+shader_parameter/colors = PackedColorArray(0.933333, 0.764706, 0.603922, 1, 0.85098, 0.627451, 0.4, 1, 0.560784, 0.337255, 0.231373, 1)
+shader_parameter/dark_colors = PackedColorArray(0.4, 0.223529, 0.192157, 1, 0.270588, 0.156863, 0.235294, 1, 0.133333, 0.12549, 0.203922, 1)
+shader_parameter/size = 10.107
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 6.314
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_o5qet"]
+script = ExtResource("2_qkhp3")
+name = "GasLayers"
+material = SubResource("ShaderMaterial_yxq4f")
+uses_dither = true
+live_time_scale = 0.004
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_6g204"]
+shader = ExtResource("4_v161g")
+shader_parameter/pixels = 300.0
+shader_parameter/rotation = 0.7
+shader_parameter/light_origin = Vector2(-0.1, 0.3)
+shader_parameter/time_speed = 0.2
+shader_parameter/light_border_1 = 0.52
+shader_parameter/light_border_2 = 0.62
+shader_parameter/ring_width = 0.127
+shader_parameter/ring_perspective = 6.0
+shader_parameter/scale_rel_to_planet = 6.0
+shader_parameter/n_colors = 3
+shader_parameter/colors = PackedColorArray(0.933333, 0.764706, 0.603922, 1, 0.701961, 0.478431, 0.313726, 1, 0.560784, 0.337255, 0.231373, 1)
+shader_parameter/dark_colors = PackedColorArray(0.333333, 0.188235, 0.211765, 1, 0.196078, 0.137255, 0.215686, 1, 0.133333, 0.12549, 0.203922, 1)
+shader_parameter/size = 15.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 8.461
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_653ab"]
+script = ExtResource("2_qkhp3")
+name = "Ring"
+material = SubResource("ShaderMaterial_6g204")
+scale = 3.0
+rotation_offset = 0.7
+live_time = 2
+live_time_scale = 0.004
+loop_time = 2
+
+[resource]
+script = ExtResource("6_f1bbw")
+id = &"planet.gas_giant_2"
+display_name = "Gas giant 2"
+sort_order = 5
+layers = Array[ExtResource("2_qkhp3")]([SubResource("Resource_o5qet"), SubResource("Resource_653ab")])
+canvas_scale = 3.0
+gui_zoom = 2.5
+color_bindings = Array[ExtResource("1_lww1r")]([SubResource("Resource_4nx1w"), SubResource("Resource_gjn72")])
+palette_recipe = ExtResource("5_obx3x")

@@ -1,0 +1,98 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_he0im"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_ot6f7"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/planet_under.gdshader" id="3_ykclj"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/ice_world_lakes.gdshader" id="4_bdukj"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/clouds.gdshader" id="5_0aqce"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/ice_world.gd" id="6_vpqcg"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="7_53vas"]
+
+[sub_resource type="Resource" id="Resource_bmqca"]
+script = ExtResource("1_he0im")
+layers = PackedStringArray("Land")
+count = 3
+
+[sub_resource type="Resource" id="Resource_smcej"]
+script = ExtResource("1_he0im")
+layers = PackedStringArray("Lakes")
+count = 3
+
+[sub_resource type="Resource" id="Resource_yvn2k"]
+script = ExtResource("1_he0im")
+layers = PackedStringArray("Clouds")
+count = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_3kfw2"]
+shader = ExtResource("3_ykclj")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.3, 0.3)
+shader_parameter/time_speed = 0.25
+shader_parameter/dither_size = 2.0
+shader_parameter/light_border_1 = 0.48
+shader_parameter/light_border_2 = 0.632
+shader_parameter/colors = PackedColorArray(0.980392, 1, 1, 1, 0.780392, 0.831373, 0.882353, 1, 0.572549, 0.560784, 0.721569, 1)
+shader_parameter/size = 8.0
+shader_parameter/OCTAVES = 2
+shader_parameter/seed = 1.036
+shader_parameter/time = 0.0
+shader_parameter/should_dither = true
+
+[sub_resource type="Resource" id="Resource_mytqt"]
+script = ExtResource("2_ot6f7")
+name = "Land"
+material = SubResource("ShaderMaterial_3kfw2")
+uses_dither = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_xy7h0"]
+shader = ExtResource("4_bdukj")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.3, 0.3)
+shader_parameter/time_speed = 0.2
+shader_parameter/light_border_1 = 0.024
+shader_parameter/light_border_2 = 0.047
+shader_parameter/lake_cutoff = 0.55
+shader_parameter/colors = PackedColorArray(0.309804, 0.643137, 0.721569, 1, 0.298039, 0.407843, 0.521569, 1, 0.227451, 0.247059, 0.368627, 1)
+shader_parameter/size = 10.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.14
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_iajbm"]
+script = ExtResource("2_ot6f7")
+name = "Lakes"
+material = SubResource("ShaderMaterial_xy7h0")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_q884l"]
+shader = ExtResource("5_0aqce")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/cloud_cover = 0.546
+shader_parameter/light_origin = Vector2(0.3, 0.3)
+shader_parameter/time_speed = 0.1
+shader_parameter/stretch = 2.5
+shader_parameter/cloud_curve = 1.3
+shader_parameter/light_border_1 = 0.566
+shader_parameter/light_border_2 = 0.781
+shader_parameter/colors = PackedColorArray(0.882353, 0.94902, 1, 1, 0.752941, 0.890196, 1, 1, 0.368627, 0.439216, 0.647059, 1, 0.25098, 0.286275, 0.45098, 1)
+shader_parameter/size = 4.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.14
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_eab57"]
+script = ExtResource("2_ot6f7")
+name = "Clouds"
+material = SubResource("ShaderMaterial_q884l")
+live_time_scale = 0.01
+
+[resource]
+script = ExtResource("7_53vas")
+id = &"planet.ice_world"
+display_name = "Ice World"
+sort_order = 6
+layers = Array[ExtResource("2_ot6f7")]([SubResource("Resource_mytqt"), SubResource("Resource_iajbm"), SubResource("Resource_eab57")])
+color_bindings = Array[ExtResource("1_he0im")]([SubResource("Resource_bmqca"), SubResource("Resource_smcej"), SubResource("Resource_yvn2k")])
+palette_recipe = ExtResource("6_vpqcg")

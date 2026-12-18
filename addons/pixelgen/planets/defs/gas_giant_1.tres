@@ -1,0 +1,75 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_jdb7u"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_mvuwe"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/gas_planet.gdshader" id="3_ps0ty"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/gas_giant_1.gd" id="4_8gwj3"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_53bgu"]
+
+[sub_resource type="Resource" id="Resource_6wf8e"]
+script = ExtResource("1_jdb7u")
+layers = PackedStringArray("Cloud")
+count = 4
+
+[sub_resource type="Resource" id="Resource_jdew8"]
+script = ExtResource("1_jdb7u")
+layers = PackedStringArray("Cloud2")
+count = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_vclng"]
+shader = ExtResource("3_ps0ty")
+shader_parameter/pixels = 100.0
+shader_parameter/cloud_cover = 0.0
+shader_parameter/light_origin = Vector2(0.25, 0.25)
+shader_parameter/time_speed = 0.7
+shader_parameter/stretch = 1.0
+shader_parameter/cloud_curve = 1.3
+shader_parameter/light_border_1 = 0.692
+shader_parameter/light_border_2 = 0.666
+shader_parameter/rotation = 0.0
+shader_parameter/colors = PackedColorArray(0.231373, 0.12549, 0.152941, 1, 0.231373, 0.12549, 0.152941, 1, 0, 0, 0, 1, 0.129412, 0.0941176, 0.105882, 1)
+shader_parameter/size = 9.0
+shader_parameter/OCTAVES = 5
+shader_parameter/seed = 5.939
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_mexn6"]
+script = ExtResource("2_mvuwe")
+name = "Cloud"
+material = SubResource("ShaderMaterial_vclng")
+live_time_scale = 0.005
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_5dv2m"]
+shader = ExtResource("3_ps0ty")
+shader_parameter/pixels = 100.0
+shader_parameter/cloud_cover = 0.538
+shader_parameter/light_origin = Vector2(0.25, 0.25)
+shader_parameter/time_speed = 0.47
+shader_parameter/stretch = 1.0
+shader_parameter/cloud_curve = 1.3
+shader_parameter/light_border_1 = 0.439
+shader_parameter/light_border_2 = 0.746
+shader_parameter/rotation = 0.0
+shader_parameter/colors = PackedColorArray(0.941176, 0.709804, 0.254902, 1, 0.811765, 0.458824, 0.168627, 1, 0.670588, 0.317647, 0.188235, 1, 0.490196, 0.219608, 0.2, 1)
+shader_parameter/size = 9.0
+shader_parameter/OCTAVES = 5
+shader_parameter/seed = 5.939
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_sp4ph"]
+script = ExtResource("2_mvuwe")
+name = "Cloud2"
+material = SubResource("ShaderMaterial_5dv2m")
+live_time_scale = 0.005
+seeded_ranges = {
+"cloud_cover": Vector2(0.28, 0.5)
+}
+
+[resource]
+script = ExtResource("5_53bgu")
+id = &"planet.gas_giant_1"
+display_name = "Gas giant 1"
+sort_order = 4
+layers = Array[ExtResource("2_mvuwe")]([SubResource("Resource_mexn6"), SubResource("Resource_sp4ph")])
+color_bindings = Array[ExtResource("1_jdb7u")]([SubResource("Resource_6wf8e"), SubResource("Resource_jdew8")])
+palette_recipe = ExtResource("4_8gwj3")

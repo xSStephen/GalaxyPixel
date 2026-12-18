@@ -1,0 +1,35 @@
+@tool
+class_name PixelGenRegistry
+extends RefCounted
+## Lists every available generator. Planet types are found by scanning
+## PLANET_DEFS_DIR, so adding one is just adding a PixelGenPlanetDef there.
+
+const PLANET_DEFS_DIR := "res://addons/pixelgen/planets/defs"
+
+static var _generators: Array[PixelGenerator] = []
+
+
+static func all() -> Array[PixelGenerator]:
+	if _generators.is_empty():
+		_load()
+	return _generators
+
+
+static func find(id: StringName) -> PixelGenerator:
+	for g in all():
+		if g.get_id() == id:
+			return g
+	return null
+
+
+static func _load() -> void:
+	var defs: Array[PixelGenPlanetDef] = []
+	# list_directory() also sees resources an export converted or remapped.
+	for f in ResourceLoader.list_directory(PLANET_DEFS_DIR):
+		if f.get_extension() in ["tres", "res"]:
+			var def := load(PLANET_DEFS_DIR.path_join(f)) as PixelGenPlanetDef
+			if def:
+				defs.append(def)
+	defs.sort_custom(func(a: PixelGenPlanetDef, b: PixelGenPlanetDef) -> bool: return a.sort_order < b.sort_order)
+	for def in defs:
+		_generators.append(PixelGenShaderPlanet.new(def))
