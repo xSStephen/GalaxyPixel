@@ -91,8 +91,24 @@ func run() -> void:
 	await get_tree().create_timer(0.5).timeout
 	await RenderingServer.frame_post_draw
 	EditorInterface.get_base_control().get_viewport().get_texture().get_image().save_png("user://pixelgen_dock.png")
+	# Finish importing what we baked before deleting it, or the editor reports
+	# missing files from its import queue.
+	while fs.is_scanning():
+		await get_tree().process_frame
+	var pngs := PackedStringArray()
+	for f in DirAccess.get_files_at(OUT):
+		if f.ends_with(".png"):
+			pngs.append(OUT.path_join(f))
+	fs.reimport_files(pngs)
+	await get_tree().process_frame
 	_remove_dir(OUT)
+	# Rescan and wait for it to really start and finish, so the editor doesn't
+	# quit with the deleted files still in its cache.
 	fs.scan()
+	for i in 10:
+		await get_tree().process_frame
+	while fs.is_scanning():
+		await get_tree().process_frame
 	_lines.append("pixelgen_selftest: %s (%d failures)" % ["PASS" if _fails == 0 else "FAIL", _fails])
 	var f := FileAccess.open("user://pixelgen_selftest.txt", FileAccess.WRITE)
 	f.store_string("\n".join(_lines) + "\n")
