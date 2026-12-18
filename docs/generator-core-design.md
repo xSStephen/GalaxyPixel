@@ -1,6 +1,6 @@
 # Generator core: design
 
-Status: **phases 1–3 done (2026-12-18).** See §10–12 for where the code differs from this plan.
+Status: **phases 1–4 done (2026-12-18).** See §10–13 for where the code differs from this plan.
 
 This document describes how to turn PixelPlanets (12 planet types, each with its own script
 and a GUI built around them) into a **generator core**. The core should make Arkerion's
@@ -391,3 +391,38 @@ Findings:
   returns an error instead of crashing.
 - **Random palettes ignore the planet type**, as the old Random button did; a lava world can
   come out blue. Themed palettes are `GalaxyStyle`'s job (phase 6).
+
+## 13. Phase 4: editor dock
+
+- `addons/pixelgen/plugin.cfg` + `editor/plugin.gd`: on Godot 4.6+ the dock is an `EditorDock` added
+  with `add_dock()`; older 4.x versions fall back to `add_control_to_dock()`. Opening a
+  `*.pixelgen.tres` loads it into the dock (`_handles` / `_edit`).
+- `editor/dock.gd` has:
+  - type, seed, palette (from seed, shuffle, default) and size
+  - a live preview; dragging on it moves the light
+  - Tune in Inspector
+  - output, folder, name pattern and SpriteFrames
+  - Bake and Bake batch, with progress and cancel
+- **Inspector tuning:** `PixelGenParams` lists its generator's `describe_params()` as
+  `Tuning/<Layer>/<uniform>` properties (`_get_property_list` / `_get` / `_set` / revert). Values
+  are stored in `overrides`, and only changed ones are kept.
+- **Batches keep the template's settings** (tuning, light, rotation, size) for the same
+  generator; only the seed and palette change.
+- **`editor/selftest.gd`:** 14 checks in the real editor, run with
+  `Godot -e --path . -- --pixelgen-selftest`.
+
+Findings:
+- **The editor's low-processor mode** sleeps between frames when its window is in the background,
+  so baking ran at about 2 fps (over a minute for a 150-frame sheet). `PixelGenFrameBaker` turns
+  it off while baking, which brings a whole self-test run down to about 7 s.
+- **Frame 0 of a sheet baked in the editor equals the runtime reference render** pixel for pixel.
+  The editor and the batch tool give the same output.
+- **Arkerion trial:** done in a separate worktree (`game_dev/final-space-pixelgen`, branch
+  `pixelgen-dock`, committed locally and not pushed). The `main` checkout, which has uncommitted
+  work, was not touched. All self-test checks pass there with the Mobile renderer and
+  Arkerion's 8 other plugins loaded, and there are no class-name clashes.
+- **Known quirk:** after the self-test runs in Arkerion, that editor's next start prints two
+  "Can't find file … during file reimport" errors for files the test deleted. Its file cache
+  still lists them. Normal use never deletes fresh bakes, so this only affects the self-test.
+- **Exports:** Arkerion only needs the add-on in the editor. Its export presets can leave
+  `addons/pixelgen/*` out, unless planets are later generated in-game.
