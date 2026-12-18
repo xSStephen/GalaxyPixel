@@ -197,6 +197,10 @@ func _go() -> void:
 	check(app.load_galaxy_style(gdir.path_join("mine.galaxy.tres")) and app.galaxy.galaxy_seed == 999 and app._galaxy_seed.text == "999", "style loads")
 	app.export_folder = dir
 
+	# Built-in enemy library (a git-ignored local copy, so only when present).
+	if not ResourceLoader.list_directory(app.BUILT_IN_ENEMIES).is_empty():
+		check(app.set_enemy_folder("") > 0 and app._enemy_folder_label.text.begins_with("BUILT-IN"), "built-in enemy library is used by default")
+
 	# ENEMY tab on the original fixture sprites.
 	var fixtures := ProjectSettings.globalize_path("res://tools/fixtures/enemies")
 	check(app.set_enemy_folder(fixtures) == 11, "enemy folder with 11 fixture designs")

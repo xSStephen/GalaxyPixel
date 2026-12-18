@@ -116,7 +116,10 @@ var _galaxy_enemies: Button
 
 # ENEMY tab
 ## Folder with enemy sprites (see PixelGenSpriteLibrary). Remembered between runs.
+## Empty = the built-in copy in BUILT_IN_ENEMIES (packed into the app when present).
 var enemy_folder := ""
+const BUILT_IN_ENEMIES := "res://enemy_library"
+var _enemy_empty_note: Label
 var library := PixelGenSpriteLibrary.new()
 var recolor_gen := PixelGenRecolor.new(library)
 var roster: PixelGenEnemyRoster
@@ -273,6 +276,10 @@ func _build_layout() -> void:
 	_enemy_grid.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_enemy_grid.visible = false
 	_preview_area.add_child(_enemy_grid)
+	_enemy_empty_note = _label("NO ENEMY DESIGNS YET.\nCHOOSE A FOLDER IN THE ENEMY TAB.")
+	_enemy_empty_note.set_anchors_preset(Control.PRESET_CENTER)
+	_enemy_empty_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_enemy_grid.add_child(_enemy_empty_note)
 	_preview_area.resized.connect(_layout_enemies)
 
 	# Right panel: tab buttons, scrolling tab pages, status line.
@@ -1353,7 +1360,9 @@ func _build_enemy_tab(page: VBoxContainer) -> void:
 	_enemy_folder_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	_enemy_folder_label.modulate.a = 0.8
 	page.add_child(_enemy_folder_label)
-	page.add_child(_button("CHOOSE", _choose_enemy_folder))
+	page.add_child(_hbox([_button("CHOOSE", _choose_enemy_folder), _button("BUILT-IN", func() -> void:
+		set_enemy_folder("")
+		_save_settings())]))
 
 	_enemy_seed = LineEdit.new()
 	_enemy_seed.text = "1"
@@ -1396,14 +1405,20 @@ func _build_enemy_tab(page: VBoxContainer) -> void:
 	set_enemy_folder(enemy_folder)
 
 
-## Points the tab at a folder of enemy sprites. Returns the number of designs found.
+## Points the tab at a folder of enemy sprites; "" = the built-in library.
+## Returns the number of designs found.
 func set_enemy_folder(folder: String) -> int:
 	enemy_folder = folder
-	var found := library.scan(folder) if not folder.is_empty() else 0
-	if folder.is_empty():
+	var path := folder if not folder.is_empty() else BUILT_IN_ENEMIES
+	var found := library.scan(path)
+	if found == 0:
 		library.ids = PackedStringArray()
-	_enemy_folder_label.text = ("%s (%d DESIGNS)" % [folder.replace(OS.get_environment("HOME"), "~"), found]) if found \
-		else "NONE YET. CHOOSE A FOLDER LIKE FINAL-SPACE/ASSETS/SPRITES/ENEMIES."
+	if found == 0:
+		_enemy_folder_label.text = "NO DESIGNS FOUND. CHOOSE A FOLDER LIKE FINAL-SPACE/ASSETS/SPRITES/ENEMIES."
+	elif folder.is_empty():
+		_enemy_folder_label.text = "BUILT-IN (%d DESIGNS)" % found
+	else:
+		_enemy_folder_label.text = "%s (%d DESIGNS)" % [folder.replace(OS.get_environment("HOME"), "~"), found]
 	_new_roster()
 	return found
 
@@ -1440,6 +1455,7 @@ func refresh_enemies() -> void:
 	if _enemy_grid == null or roster == null:
 		return
 	_enemy_swatch.color = Color.from_hsv(roster.hue, 0.8, 0.9)
+	_enemy_empty_note.visible = library.ids.is_empty()
 	var slots := roster.slots()
 	while _enemy_cells.size() < ENEMY_SLOT_NAMES.size():
 		var index := _enemy_cells.size()
@@ -1465,7 +1481,7 @@ func refresh_enemies() -> void:
 			rect.texture = null
 			rect.tooltip_text = ""
 	_layout_enemies()
-	if not library.ids.is_empty():
+	if _status and not library.ids.is_empty(): # _status doesn't exist yet while the tabs are being built
 		_status.text = "ROSTER: %d DESIGNS FROM %d. CLICK ONE TO SWAP IT." % [slots.size(), library.ids.size()]
 
 
@@ -1611,6 +1627,10 @@ func _selftest() -> void:
 	check.call(results.size() == 2 and Array(results[0].skipped) == [5003], "batch skips the tiny asteroid: %s" % [results.map(func(r): return r.seed)])
 
 	check.call(_tab_buttons.size() == 5 and _tab_buttons[4].text == "ENEMY" and roster != null, "ENEMY tab is there")
+	if not ResourceLoader.list_directory(BUILT_IN_ENEMIES).is_empty():
+		var designs := set_enemy_folder("")
+		var efiles := roster.export(recolor_gen, dir, "enemies_test")
+		check.call(designs > 0 and efiles.size() == 4, "built-in enemies in the build: %d designs, roster exported" % designs)
 	check.call(_galaxy_styles.size() >= 4, "found %d galaxy styles in the build" % _galaxy_styles.size())
 	set_galaxy_style(_galaxy_styles[0].duplicate(true))
 	_galaxy_count.text = "3"

@@ -8,8 +8,9 @@ extends RefCounted
 ##   elite_enemy/<name>_elite_enemy.png       128 px designs, side by side or stacked
 ##   mini_bosses.png                          128 px designs side by side
 ##
-## The folder can be anywhere (it's read with Image.load_from_file), so art
-## that isn't part of this project never has to be copied into it.
+## The folder can be anywhere on disk (read with Image.load_from_file), or inside
+## the project ("res://..."), where images are loaded as imported textures so it
+## also works in an exported app.
 ## Design ids look like "regular/kepler/2", "elite/ember/0" or "mini_boss/7".
 
 ## Roster role of each regular-enemy column, as in Arkerion's PLANET_ROSTERS.
@@ -36,13 +37,14 @@ func scan(folder: String) -> int:
 	designs.clear()
 	_sheets.clear()
 	_accent_hue.clear()
+	_in_project = folder.begins_with("res://")
 	for f in _pngs(folder.path_join("regular_enemy")):
 		var group := f.get_file().get_basename().trim_suffix("_regular_enemies").trim_suffix("_regular_enemy")
 		_add_sheet(&"regular", group, folder.path_join("regular_enemy").path_join(f))
 	for f in _pngs(folder.path_join("elite_enemy")):
 		var group := f.get_file().get_basename().trim_suffix("_elite_enemy")
 		_add_sheet(&"elite", group, folder.path_join("elite_enemy").path_join(f))
-	if FileAccess.file_exists(folder.path_join("mini_bosses.png")):
+	if _exists(folder.path_join("mini_bosses.png")):
 		_add_sheet(&"mini_boss", "", folder.path_join("mini_bosses.png"))
 	ids = PackedStringArray(designs.keys())
 	ids.sort()
@@ -67,9 +69,7 @@ func ids_of(kind: StringName, role := &"") -> PackedStringArray:
 func image(id: String) -> Image:
 	var d: Dictionary = designs[id]
 	if not _sheets.has(d.path):
-		var img := Image.load_from_file(d.path)
-		img.convert(Image.FORMAT_RGBA8)
-		_sheets[d.path] = img
+		_sheets[d.path] = _load(d.path)
 	return (_sheets[d.path] as Image).get_region(d.rect)
 
 
@@ -86,10 +86,9 @@ func accent_hue(id: String) -> float:
 
 
 func _add_sheet(kind: StringName, group: String, path: String) -> void:
-	var img := Image.load_from_file(path)
+	var img := _load(path)
 	if img == null:
 		return
-	img.convert(Image.FORMAT_RGBA8)
 	_sheets[path] = img
 	var w := img.get_width()
 	var h := img.get_height()
@@ -107,9 +106,35 @@ func _add_sheet(kind: StringName, group: String, path: String) -> void:
 		}
 
 
-static func _pngs(dir: String) -> PackedStringArray:
+var _in_project := false
+
+
+## Image as RGBA8, from disk or (for res:// paths) from the imported texture.
+func _load(path: String) -> Image:
+	var img: Image
+	if _in_project:
+		var tex := load(path) as Texture2D
+		img = tex.get_image() if tex else null
+	else:
+		img = Image.load_from_file(path)
+	if img:
+		img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+	return img
+
+
+func _exists(path: String) -> bool:
+	return ResourceLoader.exists(path) if _in_project else FileAccess.file_exists(path)
+
+
+func _pngs(dir: String) -> PackedStringArray:
 	var out := PackedStringArray()
-	if DirAccess.dir_exists_absolute(dir):
+	if _in_project:
+		# list_directory() also sees images an export has converted.
+		for f in ResourceLoader.list_directory(dir):
+			if f.get_extension().to_lower() == "png":
+				out.append(f)
+	elif DirAccess.dir_exists_absolute(dir):
 		for f in DirAccess.get_files_at(dir):
 			if f.get_extension().to_lower() == "png":
 				out.append(f)

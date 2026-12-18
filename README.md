@@ -52,8 +52,8 @@ Drag on the planet to move the light. On the right:
   ENEMY), each planet's enemies are exported as well, in the galaxy's colours.
 - **ENEMY**: a planet's enemies, recoloured from hand-made designs. While this tab is open, the left side shows
   the roster: 5 regulars (grunt, spreader, tank, threat, spice), 4 elites and a mini-boss.
-  - **Enemy folder**: CHOOSE a folder laid out like Arkerion's `assets/sprites/enemies`. It's remembered, and its
-    art is only read, never copied.
+  - **Enemy folder**: by default the app uses its **built-in** copy of Arkerion's enemies (`enemy_library/`, see
+    below). CHOOSE points it at another folder laid out like Arkerion's `assets/sprites/enemies`; BUILT-IN switches back.
   - **Roster seed** (RAND for a new set). Click a design on the left to swap it for the next one of that kind;
     right-click goes back.
   - **Recolour**, **Hue**, **Metal tint**, **Unify** (pulls multi-coloured designs onto the hue),
@@ -63,6 +63,18 @@ Drag on the planet to move the light. On the right:
   - Opening a planet from the GALAXY grid also shows its enemies here.
 
 Sprite sheets loop seamlessly: frame *i* is at loop time *i / frames*.
+
+### The built-in enemy library
+
+`enemy_library/` is a copy of Arkerion's `assets/sprites/enemies` (PNG files only). The app uses it by default,
+and building the app packs it in. It is **git-ignored**, because the GitHub repo is public and the art belongs to
+Arkerion. So it exists only on this Mac. To refresh it after the enemies change in Arkerion:
+
+```bash
+rsync -a --delete --include='*/' --include='*.png' --exclude='*' /Users/stefan/Developer/game_dev/final-space/assets/sprites/enemies/ enemy_library/
+```
+
+Then open the project in Godot once (or run an import) and rebuild the app.
 
 ## Building the app
 
