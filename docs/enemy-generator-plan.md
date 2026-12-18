@@ -1,6 +1,6 @@
 # Enemy generator: plan
 
-Status: **proposal, 2026-12-18. Nothing built yet.** Builds on the generator core
+Status: **E1 done (2026-12-18); E2 next.** See §6. Builds on the generator core
 (`docs/generator-core-design.md`) and on galaxy styles (§15 there).
 
 ## 1. What Arkerion needs (measured in `final-space`)
@@ -109,3 +109,37 @@ Build in three parts. The first part is useful on its own.
 Each part ends with tests. Like the planets, recolouring is pixel-exact and deterministic, so
 reference images work for it too. To avoid committing Arkerion art, the reference images would be
 made from a small test sprite drawn for the purpose.
+
+## 6. E1: what was built
+
+- **`addons/pixelgen/enemies/sprite_library.gd`** (`PixelGenSpriteLibrary`) scans a folder laid out
+  like Arkerion's. It cuts each sheet into designs with ids like `regular/kepler/2` (role from the
+  column), `elite/ember/0` or `mini_boss/7`, skips empty frames, and measures each design's accent
+  hue. On Arkerion's folder it finds all 200 designs: 100 regular, 80 elite, 20 mini-boss.
+- **`addons/pixelgen/enemies/recolor_generator.gd`** (`PixelGenRecolor`, id `enemy.recolor`) holds:
+  - the params `source`, `hue_shift`, `accent_saturation`, `accent_brightness`, `body_tint` and
+    `body_hue_offset`, kept in `PixelGenParams.overrides` and shown as Tuning in the Inspector
+  - `params_for(design, target_hue, body_tint)`, which aims a design at an absolute hue (the way
+    galaxies will use it)
+  - rendering on the CPU. Untouched pixels keep their exact value, so neutral settings give an
+    identical copy.
+- **Core changes:**
+  - `PixelGenerator.render_image()` lets CPU generators skip the viewport in `PixelGenFrameBaker`.
+  - `PixelGenRegistry.register()` / `of_category()` add generators that need setting up first.
+- **Tools:** `tools/recolor_enemies.gd` (list, whole sheets in Arkerion's layout, single designs
+  with presets), and `batch_export.gd --library=` for re-baking enemy presets.
+- **Tests:** original fixture sprites in `tools/fixtures/enemies/`, made by
+  `make_enemy_fixtures.py` in the same layout, plus 9 pixel-exact reference sheets in
+  `tools/reference/enemies/`. The unit tests check that neutral settings give a copy, that
+  accents land on the target hue, that only accent pixels change without body tint, that alpha
+  never changes, that presets round-trip, and the references.
+
+Checked on Arkerion's real art (output kept outside both repos):
+- Kepler's regulars recoloured to teal, Ember's elites to blue and all 20 mini-bosses to violet
+  all keep their detail.
+- A re-baked preset is pixel-identical.
+- **Two things to know:**
+  - A design whose metal is itself strongly coloured counts that metal as accent, so the whole
+    sprite changes colour. Ember's rust-red fourth elite turns fully blue, which reads as a
+    deliberate variant.
+  - Designs already close to the target hue barely change.

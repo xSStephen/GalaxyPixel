@@ -16,6 +16,22 @@ static func all() -> Array[PixelGenerator]:
 	return _generators
 
 
+## Generators of one category (e.g. &"planet").
+static func of_category(category: StringName) -> Array[PixelGenerator]:
+	return all().filter(func(g: PixelGenerator) -> bool: return g.get_category() == category)
+
+
+## Adds a generator that needs setting up first, e.g. PixelGenRecolor with its
+## sprite library. Replaces one with the same id.
+static func register(gen: PixelGenerator) -> void:
+	all()
+	for i in _generators.size():
+		if _generators[i].get_id() == gen.get_id():
+			_generators[i] = gen
+			return
+	_generators.append(gen)
+
+
 static func find(id: StringName) -> PixelGenerator:
 	for g in all():
 		if g.get_id() == id:

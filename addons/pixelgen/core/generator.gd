@@ -39,6 +39,13 @@ func frame_origin(_p: PixelGenParams) -> Vector2:
 	return Vector2.ZERO
 
 
+## For generators that draw on the CPU: the finished frame at loop time `t`.
+## Returns null for generators that render with shaders (PixelGenFrameBaker then
+## renders them off-screen). Images returned here are used as they are.
+func render_image(_p: PixelGenParams, _t := 0.0) -> Image:
+	return null
+
+
 ## Builds a live node for `p`. It animates on its own until set_loop_time() is called.
 func create_node(_p: PixelGenParams) -> Node2D:
 	return null

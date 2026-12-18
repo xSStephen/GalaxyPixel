@@ -26,7 +26,8 @@ extends SceneTree
 ##     --out=/abs/folder --name=planet_{n} --index=21
 ##   (--galaxy-seed is optional; --kind/--layout/--size work as above.)
 ##
-## Re-bake every *.pixelgen.tres asset in a folder:
+## Re-bake every *.pixelgen.tres asset in a folder (add --library=<enemy sprite
+## folder> when it holds recoloured enemies):
 ##   Godot --path . --script res://tools/batch_export.gd -- --rebake=res://exports/galaxy_a
 ##
 ## Exit code: 0 = everything written.
@@ -48,6 +49,10 @@ func _run() -> void:
 	var args := _args()
 	var baker := PixelGenFrameBaker.new()
 	root.add_child(baker)
+
+	if args.has("library"):
+		# Enemy presets need the sprite folder their designs come from.
+		PixelGenRegistry.register(PixelGenRecolor.new(PixelGenSpriteLibrary.new(args.library)))
 
 	if args.has("rebake"):
 		var report := await PixelGenExporter.rebake_folder(baker, args.rebake)

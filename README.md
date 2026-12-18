@@ -93,6 +93,29 @@ Godot --path . --script res://tools/batch_export.gd -- --rebake=/abs/folder
 
 All options are listed at the top of the script.
 
+## Recolouring enemies (command line)
+
+`tools/recolor_enemies.gd` makes new enemies from hand-made ones by moving their accent colours (cores,
+engines, trims) to a new hue, keeping shapes, shading and outlines. It reads any folder laid out like
+Arkerion's `assets/sprites/enemies`, so that art stays in its own project. It runs headless.
+
+```bash
+Godot --headless --path . --script res://tools/recolor_enemies.gd -- --library=/abs/final-space/assets/sprites/enemies --list
+```
+
+```bash
+Godot --headless --path . --script res://tools/recolor_enemies.gd -- --library=/abs/final-space/assets/sprites/enemies --sheet=regular/kepler --hue=0.42 --tint=0.15 --out=/abs/folder --name=newplanet
+```
+
+- `--sheet=regular/<name>` writes `<name>_regular_enemy.png`, `elite/<name>` writes `<name>_elite_enemy.png`,
+  and `mini_boss` writes `mini_bosses.png`, all in the original layout.
+- `--design=<id>` writes one design plus a `.pixelgen.tres` preset.
+- `--hue` puts the accents on a hue (0–1). `--hue-shift` moves them relative to their own colour instead.
+  `--tint` colours the metal too.
+
+Re-baking a folder of enemy presets needs the same folder: `batch_export.gd --rebake=<folder> --library=<enemies folder>`.
+See `docs/enemy-generator-plan.md` for what's next (rosters, galaxies, an ENEMIES tab).
+
 ## Code layout
 
 - `app/`: the PixelPlanets app (`App.tscn` and `app.gd`). It only talks to generators.
@@ -103,6 +126,8 @@ All options are listed at the top of the script.
     `PixelGenRegistry` (lists generators), and `export/` (sheets, GIF, presets, batch).
   - `planets/`: one generic `PixelGenShaderPlanet`, plus a `defs/*.tres` file per planet type, with its
     `shaders/` and colour `recipes/`. **Adding a planet type** means adding a def and a recipe; no new code.
+  - `enemies/`: `PixelGenSpriteLibrary` (base designs read from a folder) and `PixelGenRecolor`
+    (a CPU generator that recolours them exactly).
   - `galaxy/`: `PixelGenGalaxyStyle` (planet types and colour theme) and the built-in `styles/`.
   - `editor/`: an optional PixelGen panel for the Godot editor. It's off; turn it on under
     Project → Project Settings → Plugins.
@@ -137,8 +162,10 @@ Godot --path . --script res://tools/render_planets.gd -- --out=/tmp/pp_render --
 Godot --path . --script res://tools/app_smoke.gd -- $PWD/tools/reference
 ```
 
-- **unit_tests**: the seed stream's exact numbers, palettes, presets, sheet layouts, and the built-in
-  galaxies' planets.
+- **unit_tests**: the seed stream's exact numbers, palettes, presets, sheet layouts, the built-in
+  galaxies' planets, and enemy recolouring against `tools/reference/enemies/`. Those references are made
+  from original test sprites in `tools/fixtures/` (`make_enemy_fixtures.py`), never from Arkerion's art. After an intended
+  change, rewrite them with `-- --write-enemy-references`.
 - **render_planets**: renders every planet type at fixed seeds and compares them pixel for pixel with
   `tools/reference/`, in both seeding formats. Run it after upgrading Godot or editing a shader. If a
   change is intended, copy the new PNGs from `--out` into `tools/reference/`.

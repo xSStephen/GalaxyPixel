@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_params_round_trip()
 	_sheet_layouts()
 	_galaxy_styles()
+	_enemy_recolor()
 	print("unit_tests: %s (%d failures)" % ["PASS" if _fails == 0 else "FAIL", _fails])
 	quit(1 if _fails else 0)
 
@@ -165,3 +166,83 @@ func _galaxy_styles() -> void:
 		for key in p.overrides:
 			_check(PixelGenRegistry.find(p.generator_id).seeded_values().has(key), "storm range only on seeded layers (%s)" % key)
 			_check(p.overrides[key] >= 0.28 and p.overrides[key] <= 0.4, "storm cloud cover in range")
+
+
+const ENEMY_FIXTURES := "res://tools/fixtures/enemies"
+const ENEMY_REFERENCE := "res://tools/reference/enemies"
+## Settings the enemy reference images were made with: [file, target hue, body tint, saturation, brightness].
+const ENEMY_CASES := [
+	["teal", 0.42, 0.0, 1.0, 1.0],
+	["orange_tinted", 0.07, 0.3, 1.0, 1.0],
+	["violet_dim", 0.78, 0.15, 0.8, 0.85],
+]
+
+
+## Recolours every fixture sheet with each case, in the sheet's own layout.
+## With -- --write-enemy-references the results become the new reference images.
+static func enemy_recolor_sheets(lib: PixelGenSpriteLibrary, gen: PixelGenRecolor) -> Dictionary:
+	var out := {}
+	for case in ENEMY_CASES:
+		var sheets := {}
+		for id in lib.ids:
+			var d: Dictionary = lib.designs[id]
+			if not sheets.has(d.path):
+				var img := Image.load_from_file(d.path)
+				img.convert(Image.FORMAT_RGBA8)
+				sheets[d.path] = img
+			var p := gen.params_for(id, case[1], case[2])
+			if case[3] != 1.0:
+				p.overrides["accent_saturation"] = case[3]
+			if case[4] != 1.0:
+				p.overrides["accent_brightness"] = case[4]
+			(sheets[d.path] as Image).blit_rect(gen.render_image(p), Rect2i(Vector2i.ZERO, d.rect.size), d.rect.position)
+		for path in sheets:
+			out["%s_%s.png" % [case[0], String(path).get_file().get_basename()]] = sheets[path]
+	return out
+
+
+func _enemy_recolor() -> void:
+	var lib := PixelGenSpriteLibrary.new(ProjectSettings.globalize_path(ENEMY_FIXTURES))
+	_check(lib.ids.size() == 11, "fixture library has 11 designs (%d)" % lib.ids.size())
+	_check(lib.ids_of(&"regular").size() == 5 and lib.ids_of(&"elite").size() == 4 and lib.ids_of(&"mini_boss").size() == 2, "fixture kinds 5/4/2")
+	_check(lib.designs["regular/testa/2"].role == &"tank" and lib.frame_size("elite/testa/0") == Vector2i(128, 128), "roles and frame sizes")
+	_check(absf(lib.accent_hue("regular/testa/0") - 0.53) < 0.01, "accent hue of the cyan fixtures is 0.53")
+
+	var gen := PixelGenRecolor.new(lib)
+	PixelGenRegistry.register(gen)
+	_check(PixelGenRegistry.find(&"enemy.recolor") == gen and PixelGenRegistry.of_category(&"planet").size() == 12, "registry: enemy generator registered, planets unchanged")
+	var src := lib.image("elite/testa/1")
+	_check(gen.render_image(gen.params_for("elite/testa/1", lib.accent_hue("elite/testa/1"))).get_data() == src.get_data(), "neutral recolour is an identical copy")
+	var red := gen.render_image(gen.params_for("elite/testa/1", 0.0))
+	_check(absf(wrapf(PixelGenRecolor.accent_hue_of(red), -0.5, 0.5)) < 0.01, "accents land on the target hue")
+	var same_shape := true
+	for y in src.get_height():
+		for x in src.get_width():
+			var a := src.get_pixel(x, y)
+			var b := red.get_pixel(x, y)
+			if a.a != b.a or (a.s < PixelGenRecolor.ACCENT_MIN_SATURATION or a.v < PixelGenRecolor.ACCENT_MIN_VALUE) and a != b:
+				same_shape = false
+	_check(same_shape, "without body tint only accent pixels change; alpha never changes")
+
+	# Presets: the source design travels with the params and re-renders identically.
+	var p := gen.params_for("regular/testa/3", 0.8, 0.2)
+	var path := "user://unit_test_enemy.tres"
+	ResourceSaver.save(p, path)
+	var q := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as PixelGenParams
+	_check(q.overrides.get("source") == "regular/testa/3" and gen.render_image(q).get_data() == gen.render_image(p).get_data(), "enemy preset round trip")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	_check(gen.make_params(5).overrides.get("source") == gen.make_params(5).overrides.get("source"), "make_params picks a design by seed")
+
+	# Reference images: the recolour must stay pixel-exact.
+	var sheets := enemy_recolor_sheets(lib, gen)
+	var write := "--write-enemy-references" in OS.get_cmdline_user_args()
+	if write:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ENEMY_REFERENCE))
+	for f in sheets:
+		var ref_path := ProjectSettings.globalize_path(ENEMY_REFERENCE.path_join(f))
+		if write:
+			(sheets[f] as Image).save_png(ref_path)
+		var ref := Image.load_from_file(ref_path) if FileAccess.file_exists(ref_path) else null
+		if ref:
+			ref.convert(Image.FORMAT_RGBA8)
+		_check(ref != null and ref.get_data() == (sheets[f] as Image).get_data(), "enemy reference %s" % f)

@@ -18,6 +18,16 @@ func cancel() -> void:
 ## Returns one Image per time, or an empty array if cancel() was called.
 func bake(gen: PixelGenerator, p: PixelGenParams, times: PackedFloat64Array) -> Array[Image]:
 	_cancelled = false
+	# CPU generators draw their frames directly: exact, and no viewport needed.
+	if not times.is_empty():
+		var direct := gen.render_image(p, times[0])
+		if direct != null:
+			var frames: Array[Image] = [direct]
+			for i in range(1, times.size()):
+				frames.append(gen.render_image(p, times[i]))
+			for i in times.size():
+				progress.emit(i + 1, times.size())
+			return frames
 	# The editor normally redraws only when something changes and sleeps between
 	# frames when its window is in the background; render every frame while baking.
 	var was_low_processor := OS.low_processor_usage_mode
