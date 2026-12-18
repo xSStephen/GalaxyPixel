@@ -136,7 +136,16 @@ func layer_names() -> PackedStringArray:
 	return names
 
 
+var _described: Array[Dictionary] = []
+
+
 func describe_params() -> Array[Dictionary]:
+	if _described.is_empty():
+		_described = _describe()
+	return _described
+
+
+func _describe() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for layer in def.layers:
 		var bound: Array[StringName] = []

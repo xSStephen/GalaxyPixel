@@ -40,3 +40,63 @@ const CURRENT_FORMAT := 1
 ## files, so a preset made with format 1 must store "1" explicitly.
 ## make_params() sets CURRENT_FORMAT on new params.
 @export var format_version: int = 0
+
+
+# --- Tuning in the Inspector -----------------------------------------------
+# Every tunable value of the generator (PixelGenerator.describe_params()) shows
+# up in the Inspector as "Tuning/<Layer>/<uniform>", with its slider range and a
+# revert arrow. Values are stored in `overrides`; only changed ones are kept.
+
+const TUNING_PREFIX := "tuning/"
+
+
+func _get_property_list() -> Array[Dictionary]:
+	var props: Array[Dictionary] = []
+	var gen := _generator()
+	if gen == null:
+		return props
+	props.append({"name": "Tuning", "type": TYPE_NIL, "usage": PROPERTY_USAGE_GROUP, "hint_string": TUNING_PREFIX})
+	for d in gen.describe_params():
+		props.append({"name": TUNING_PREFIX + d.name, "type": d.type, "hint": d.hint,
+			"hint_string": d.hint_string, "usage": PROPERTY_USAGE_EDITOR})
+	return props
+
+
+func _get(property: StringName) -> Variant:
+	if not String(property).begins_with(TUNING_PREFIX):
+		return null
+	var key := String(property).trim_prefix(TUNING_PREFIX)
+	return overrides.get(key, _tuning_default(key))
+
+
+func _set(property: StringName, value: Variant) -> bool:
+	if not String(property).begins_with(TUNING_PREFIX):
+		return false
+	var key := String(property).trim_prefix(TUNING_PREFIX)
+	if value == _tuning_default(key):
+		overrides.erase(key)
+	else:
+		overrides[key] = value
+	emit_changed()
+	return true
+
+
+func _property_can_revert(property: StringName) -> bool:
+	return String(property).begins_with(TUNING_PREFIX) and overrides.has(String(property).trim_prefix(TUNING_PREFIX))
+
+
+func _property_get_revert(property: StringName) -> Variant:
+	return _tuning_default(String(property).trim_prefix(TUNING_PREFIX))
+
+
+func _generator() -> PixelGenerator:
+	return PixelGenRegistry.find(generator_id) if generator_id != &"" else null
+
+
+func _tuning_default(key: String) -> Variant:
+	var gen := _generator()
+	if gen:
+		for d in gen.describe_params():
+			if d.name == key:
+				return d["default"]
+	return null

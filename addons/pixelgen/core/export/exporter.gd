@@ -142,6 +142,8 @@ static func rebake_folder(baker: PixelGenFrameBaker, dir: String) -> PackedStrin
 ## PixelGenerator.accepts()) are skipped. `name_pattern` may use {n} (counting
 ## from `first_index`), {seed} and {type} (e.g. "lava_world").
 ## With `palette_from_seed`, each asset's palette comes from its seed.
+## Settings in template.params (tuning, light, rotation, size) are kept when
+## they are for the same generator.
 ## Returns one dictionary per asset: name, type, seed, skipped (seeds), files.
 static func batch(baker: PixelGenFrameBaker, generator_ids: Array, template: PixelGenAsset, dir: String,
 		first_seed: int, count: int, name_pattern := "{type}_{seed}", first_index := 1,
@@ -156,8 +158,14 @@ static func batch(baker: PixelGenFrameBaker, generator_ids: Array, template: Pix
 		var skipped := PackedInt64Array()
 		var params: PixelGenParams
 		while true:
-			params = gen.make_params(next_seed)
-			params.size_px = template.params.size_px if template.params else 100
+			# Start from the template's settings (tuning, light, size...) when they
+			# are for this generator; only the seed (and palette) change.
+			if template.params and template.params.generator_id == gen.get_id():
+				params = template.params.duplicate(true)
+				params.random_seed = next_seed
+			else:
+				params = gen.make_params(next_seed)
+				params.size_px = template.params.size_px if template.params else 100
 			if palette_from_seed:
 				params.colors = gen.random_colors(PixelGenSeedStream.new(next_seed).derive("palette"))
 			var first := await baker.bake(gen, params, PackedFloat64Array([0.0]))

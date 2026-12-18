@@ -18,6 +18,10 @@ func cancel() -> void:
 ## Returns one Image per time, or an empty array if cancel() was called.
 func bake(gen: PixelGenerator, p: PixelGenParams, times: PackedFloat64Array) -> Array[Image]:
 	_cancelled = false
+	# The editor normally redraws only when something changes and sleeps between
+	# frames when its window is in the background; render every frame while baking.
+	var was_low_processor := OS.low_processor_usage_mode
+	OS.low_processor_usage_mode = false
 	var vp := SubViewport.new()
 	vp.transparent_bg = true
 	vp.size = gen.frame_size(p)
@@ -43,6 +47,7 @@ func bake(gen: PixelGenerator, p: PixelGenParams, times: PackedFloat64Array) -> 
 		progress.emit(i + 1, times.size())
 
 	vp.queue_free()
+	OS.low_processor_usage_mode = was_low_processor
 	return images
 
 
