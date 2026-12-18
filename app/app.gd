@@ -120,6 +120,7 @@ func _ready() -> void:
 	baker.progress.connect(func(done: int, total: int) -> void:
 		_progress.max_value = total
 		_progress.value = done)
+	_fit_window_to_screen()
 	export_folder = OS.get_system_dir(OS.SYSTEM_DIR_PICTURES).path_join("PixelPlanets")
 	if "--selftest" in OS.get_cmdline_user_args():
 		settings_path = "user://selftest_settings.cfg"
@@ -138,6 +139,30 @@ func _ready() -> void:
 # =============================================================================
 # Layout
 # =============================================================================
+
+## The app is drawn on a 640x400 canvas. Open the window at the largest
+## whole-number multiple of that which fits the screen, so pixels stay crisp
+## (4x on a 15" Retina MacBook). Window sizes are in physical pixels, so this
+## also accounts for Retina screens. When run inside the editor's game panel,
+## the editor decides the size.
+func _fit_window_to_screen() -> void:
+	# Scale smoothly to whatever size the window has, so it is always filled
+	# (whole-number-only scaling left black borders in odd-sized windows).
+	get_window().content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL
+	if OS.has_feature("web") or Engine.is_embedded_in_editor() or DisplayServer.get_name() == "headless":
+		return
+	var base := Vector2i(
+		ProjectSettings.get_setting("display/window/size/viewport_width"),
+		ProjectSettings.get_setting("display/window/size/viewport_height"))
+	var screen := DisplayServer.window_get_current_screen()
+	var usable := DisplayServer.screen_get_usable_rect(screen)
+	# Leave room for the title bar and a little margin around the window.
+	var room := usable.size - Vector2i(64, 64 + int(48 * DisplayServer.screen_get_scale(screen)))
+	var factor: int = max(1, min(room.x / base.x, room.y / base.y))
+	var window_size := base * factor
+	DisplayServer.window_set_size(window_size)
+	DisplayServer.window_set_position(usable.position + (usable.size - window_size) / 2)
+
 
 func _build_background() -> void:
 	var bg := ColorRect.new()
@@ -955,6 +980,10 @@ func _selftest() -> void:
 	export_folder = dir
 
 	check.call(generators.size() >= 12, "found %d generators in the build" % generators.size())
+	var win := DisplayServer.window_get_size()
+	var screen := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen()).size
+	check.call(win.x % 640 == 0 and win.y % 400 == 0 and win.x <= screen.x and win.y <= screen.y and win.x * 2 > screen.x,
+		"window %s is a whole multiple of 640x400 and fits the screen %s" % [win, screen])
 	_seed.text = "1234567"
 	_select_generator(0)
 	_output.select(_output.get_item_index(Output.ARKERION_SHEET))
