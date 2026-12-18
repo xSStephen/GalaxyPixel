@@ -31,7 +31,7 @@ func _convert(image: Image, colors: Array) -> PackedByteArray:
 
 	var mat_rid := RenderingServer.material_create()
 	RenderingServer.material_set_shader(mat_rid, _shader.get_rid())
-	var lut := Image.create(256, 1, false, Image.FORMAT_RGB8)
+	var lut := Image.create_empty(256, 1, false, Image.FORMAT_RGB8)
 	lut.fill(Color8(colors[0][0], colors[0][1], colors[0][2]))
 	for i in colors.size():
 		lut.set_pixel(i, 0, Color8(colors[i][0], colors[i][1], colors[i][2]))

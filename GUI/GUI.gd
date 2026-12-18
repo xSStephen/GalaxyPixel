@@ -156,7 +156,7 @@ func _on_Button_pressed():
 func _on_ExportPNG_pressed():
 	var planet = viewport_planet.get_child(0)
 	var tex = viewport.get_texture().get_image()
-	var image = Image.create(pixels * planet.relative_scale, pixels * planet.relative_scale, false, Image.FORMAT_RGBA8)
+	var image = Image.create_empty(pixels * planet.relative_scale, pixels * planet.relative_scale, false, Image.FORMAT_RGBA8)
 	var source_xy = 0
 	var source_size = pixels*planet.relative_scale
 	var source_rect = Rect2(source_xy, source_xy,source_size,source_size)
@@ -167,7 +167,7 @@ func _on_ExportPNG_pressed():
 func export_spritesheet(sheet_size, progressbar, pixel_margin = 0.0):
 	var planet = viewport_planet.get_child(0)
 	progressbar.max_value = sheet_size.x * sheet_size.y
-	var sheet = Image.create(pixels * sheet_size.x * planet.relative_scale + sheet_size.x*pixel_margin + pixel_margin,
+	var sheet = Image.create_empty(pixels * sheet_size.x * planet.relative_scale + sheet_size.x*pixel_margin + pixel_margin,
 				pixels * sheet_size.y * planet.relative_scale + sheet_size.y*pixel_margin + pixel_margin,
 				false, Image.FORMAT_RGBA8)
 	planet.override_time = true
@@ -195,13 +195,27 @@ func export_spritesheet(sheet_size, progressbar, pixel_margin = 0.0):
 	$Popup.visible = false
 
 func save_image(img, file_name):
-	if OS.has_feature('web'):
-		JavaScriptBridge.download_buffer(img.save_png_to_buffer(), file_name, "image/png")
-	else:
-		if OS.get_name() == "OSX":
-			img.save_png("user://%s.png"%file_name)
-		else:
-			img.save_png("res://%s.png"%file_name)
+	_write_export(img.save_png_to_buffer(), file_name + ".png", "image/png")
+
+# Exports go to user://exports on every desktop platform (res:// is read-only
+# in exported builds), and are downloaded by the browser on web.
+const EXPORT_DIR = "user://exports"
+
+func _write_export(bytes: PackedByteArray, file_name: String, mime: String) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.download_buffer(bytes, file_name, mime)
+		return
+	DirAccess.make_dir_recursive_absolute(EXPORT_DIR)
+	var path = EXPORT_DIR.path_join(file_name)
+	var file = FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		push_error("Could not write %s: %s" % [path, error_string(FileAccess.get_open_error())])
+		return
+	file.store_buffer(bytes)
+	file.close()
+	var full_path = ProjectSettings.globalize_path(path)
+	print("Exported ", full_path)
+	OS.shell_show_in_file_manager(full_path)
 
 func _on_ExportSpriteSheet_pressed():
 	$Panel.visible = false
@@ -263,7 +277,7 @@ func export_gif(frames, frame_delay, progressbar):
 		await get_tree().process_frame
 		
 		var tex = viewport.get_texture().get_image()
-		var image = Image.create(pixels * planet.relative_scale, pixels * planet.relative_scale, false, Image.FORMAT_RGBA8)
+		var image = Image.create_empty(pixels * planet.relative_scale, pixels * planet.relative_scale, false, Image.FORMAT_RGBA8)
 		
 		var source_xy = 0
 		var source_size = pixels*planet.relative_scale
@@ -275,17 +289,7 @@ func export_gif(frames, frame_delay, progressbar):
 	
 	if cancel_gif:
 		return
-	if OS.has_feature('web'):
-		var data = Array(exporter.export_file_data())
-		JavaScriptBridge.download_buffer(data, (chosen_type + " - " +str(sd))+".gif", "image/gif")
-	else:
-		var file : FileAccess
-		if OS.get_name() == "OSX":
-			file = FileAccess.open("user://%s.gif"%(chosen_type + " - " +str(sd)), FileAccess.WRITE)
-		else:
-			file = FileAccess.open("res://%s.gif"%(chosen_type + " - " +str(sd)), FileAccess.WRITE)
-		file.store_buffer(exporter.export_file_data())
-		file.close()
+	_write_export(exporter.export_file_data(), chosen_type + " - " + str(sd) + ".gif", "image/gif")
 
 	planet.override_time = false
 	$GifPopup.visible = false

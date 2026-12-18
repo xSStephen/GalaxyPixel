@@ -12,7 +12,7 @@ config_version=5
 
 config/name="PixelPlanets"
 run/main_scene="res://GUI/GUI.tscn"
-config/features=PackedStringArray("4.2")
+config/features=PackedStringArray("4.7")
 config/icon="res://icon.png"
 
 [display]
@@ -23,10 +23,6 @@ window/size/window_width_override=1024
 window/size/window_height_override=670
 window/subwindows/embed_subwindows=false
 window/stretch/mode="canvas_items"
-
-[editor_plugins]
-
-enabled=PackedStringArray("HTML5FileExchange")
 
 [importer_defaults]
 

@@ -37,5 +37,5 @@ gui_zoom = 2.5
 [node name="Galaxy" type="ColorRect" parent="." index="0"]
 material = SubResource("4")
 layout_mode = 0
-anchor_right = 1.0
-anchor_bottom = 1.0
+offset_right = 100.0
+offset_bottom = 100.0

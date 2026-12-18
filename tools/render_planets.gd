@@ -79,11 +79,26 @@ func _run() -> void:
 
 	print("render_planets: wrote %d images to %s" % [written.size(), out_dir])
 
-	var code := 0
+	var code := 0 if _gif_smoke_test(out_dir.path_join(written[0])) else 1
 	var ref_dir: String = args.get("compare", "")
-	if not ref_dir.is_empty():
+	if code == 0 and not ref_dir.is_empty():
 		code = _compare(out_dir, ref_dir, written)
 	quit(code)
+
+
+## Encodes a 2-frame GIF with the bundled gdgifexporter, the same way the GUI does.
+func _gif_smoke_test(png_path: String) -> bool:
+	var GIFExporter = load("res://addons/gdgifexporter/exporter.gd")
+	var MedianCut = load("res://addons/gdgifexporter/quantization/median_cut.gd")
+	var img := Image.load_from_file(png_path)
+	img.convert(Image.FORMAT_RGBA8)
+	var exporter = GIFExporter.new(img.get_width(), img.get_height())
+	exporter.add_frame(img, 0.1, MedianCut)
+	exporter.add_frame(img, 0.1, MedianCut)
+	var data: PackedByteArray = exporter.export_file_data()
+	var ok := data.size() > 100 and data.slice(0, 6).get_string_from_ascii() == "GIF89a" and data[-1] == 0x3b
+	print("render_planets: GIF smoke test %s (%d bytes)" % ["passed" if ok else "FAILED", data.size()])
+	return ok
 
 
 func _compare(out_dir: String, ref_dir: String, files: Array[String]) -> int:
