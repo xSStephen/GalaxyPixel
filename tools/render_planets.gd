@@ -4,7 +4,8 @@ extends SceneTree
 ## upgrading Godot or touching shaders.
 ##
 ## Needs a real renderer (not --headless):
-##   Godot --path . --script res://tools/render_planets.gd -- --out=/abs/dir [--compare=/abs/refdir]
+##   Godot --path . --script res://tools/render_planets.gd -- --out=/abs/dir [--compare=/abs/path/to/tools/reference]
+## Also encodes a small GIF with the bundled gdgifexporter as a smoke test.
 ## Exit code: 0 = rendered (and matched, if comparing), 1 = mismatch or error.
 
 const PLANETS := {
