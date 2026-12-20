@@ -25,7 +25,10 @@ extends SceneTree
 ##     --galaxy="Galaxy A: Debris" --galaxy-seed=2101 --count=10 \
 ##     --out=/abs/folder --name=planet_{n} --index=21
 ##   (--galaxy-seed is optional; --kind/--layout/--size work as above.
-##    Add --library=<enemy sprite folder> to write each planet's enemies too.)
+##    Add --library=<enemy sprite folder> to write each planet's enemies too,
+##    or --aliens for procedural enemies plus mini_bosses.png and its hitboxes;
+##    --frames=2 adds the firing row to the regular sheets; --painted paints
+##    them instead of assembling them from the part kit in res://part_library.)
 ##
 ## Re-bake every *.pixelgen.tres asset in a folder (add --library=<enemy sprite
 ## folder> when it holds recoloured enemies):
@@ -92,7 +95,8 @@ func _run() -> void:
 			style.galaxy_seed = int(args["galaxy-seed"])
 		var library: PixelGenSpriteLibrary = PixelGenSpriteLibrary.new(args.library) if args.has("library") else null
 		var planets := await PixelGenExporter.batch_galaxy(baker, style, template, args.out,
-			int(args.get("count", "10")), args.get("name", "planet_{n}"), int(args.get("index", "1")), library)
+			int(args.get("count", "10")), args.get("name", "planet_{n}"), int(args.get("index", "1")), library,
+			args.has("aliens"), int(args.get("frames", "1")), &"painted" if args.has("painted") else &"kit")
 		for r in planets:
 			var enemies := "  + %d enemy files" % r.enemy_files.size() if r.has("enemy_files") else ""
 			print("%s %-16s %-14s seed %d%s" % ["FAIL" if r.has("error") else "OK  ", r.name, r.type, r.seed, enemies])

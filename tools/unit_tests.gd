@@ -18,6 +18,9 @@ func _initialize() -> void:
 	_planet_groups()
 	_enemy_recolor()
 	_enemy_rosters()
+	_aliens()
+	_alien_galaxies()
+	_alien_kit()
 	print("unit_tests: %s (%d failures)" % ["PASS" if _fails == 0 else "FAIL", _fails])
 	quit(1 if _fails else 0)
 
@@ -223,7 +226,7 @@ func _enemy_recolor() -> void:
 
 	var gen := PixelGenRecolor.new(lib)
 	PixelGenRegistry.register(gen)
-	_check(PixelGenRegistry.find(&"enemy.recolor") == gen and PixelGenRegistry.of_category(&"planet").size() == 84, "registry: enemy generator registered, planets unchanged")
+	_check(PixelGenRegistry.find(&"enemy.recolor") == gen and PixelGenRegistry.of_category(&"planet").size() == 86, "registry: enemy generator registered, planets unchanged")
 	var src := lib.image("elite/testa/1")
 	_check(gen.render_image(gen.params_for("elite/testa/1", lib.accent_hue("elite/testa/1"))).get_data() == src.get_data(), "neutral recolour is an identical copy")
 	var red := gen.render_image(gen.params_for("elite/testa/1", 0.0))
@@ -321,6 +324,164 @@ func _enemy_rosters() -> void:
 	_check(natural.enemy_rosters(lib, 1)[0].recolor == false, "Natural style keeps enemy colours")
 
 
+## Procedural enemies: fixed by their seed, and in Arkerion's style rules:
+## hard alpha, mirrored silhouettes, filling most of the frame, few colours.
+## Reference sheets keep the pixels exact; with -- --write-alien-references the
+## results become the new references.
+const ALIEN_REFERENCE := "res://tools/reference/aliens"
+## [file, roster seed, accent hue]
+const ALIEN_REFERENCE_SHEETS := [["cyan_1", 1, 0.52], ["red_10", 10, 0.0], ["gold_15", 15, 0.12]]
+
+
+func _aliens() -> void:
+	var script := load("res://addons/pixelgen/enemies/alien_generator.gd") as GDScript
+	_check(script != null and script.can_instantiate(), "alien: generator script compiles")
+	if script == null or not script.can_instantiate():
+		return
+	var gen = script.new()
+	var a: Image = gen.render_image(gen.make_params(7))
+	_check(a.get_data() == gen.render_image(gen.make_params(7)).get_data(), "alien: same seed, same pixels")
+	_check(a.get_data() != gen.render_image(gen.make_params(8)).get_data(), "alien: different seeds differ")
+	var hard := true
+	var mirrored := true
+	var colours := 0
+	var widths := {}
+	for role in gen.ROLES:
+		widths[role] = []
+		var big: bool = String(role).begins_with("elite") or role == &"mini_boss"
+		var n := 128 if big else 64
+		for sd in range(1, 13 if not big else 5):
+			var p: PixelGenParams = gen.make_params(sd)
+			p.overrides["role"] = role
+			var img: Image = gen.render_image(p)
+			_check(img.get_size() == Vector2i(n, n) and gen.frame_size(p) == Vector2i(n, n), "alien: %s is %d px" % [role, n])
+			var seen := {}
+			var lo := n
+			var hi := -1
+			for y in n:
+				for x in n:
+					var c := img.get_pixel(x, y)
+					hard = hard and (c.a == 0.0 or c.a == 1.0)
+					mirrored = mirrored and ((c.a > 0.0) == (img.get_pixel(n - 1 - x, y).a > 0.0))
+					if c.a > 0.0:
+						seen[c.to_rgba32()] = true
+						lo = mini(lo, x)
+						hi = maxi(hi, x)
+			widths[role].append((hi - lo + 1) * 64 / n)
+			colours = maxi(colours, seen.size())
+	_check(hard, "alien: no half-transparent pixels")
+	_check(mirrored, "alien: silhouettes mirror left-right")
+	for role in widths:
+		_check(widths[role].all(func(w): return w >= 26 and w <= 64), "alien: %s fills the frame (widths %s)" % [role, widths[role]])
+	var avg := func(role): return widths[role].reduce(func(acc, w): return acc + w, 0) / float(widths[role].size())
+	_check(avg.call(&"spreader") > avg.call(&"grunt") and avg.call(&"tank") > avg.call(&"grunt") * 0.9,
+		"alien: spreaders are wider than grunts, tanks about as wide")
+	_check(colours <= 96, "alien: at most 96 colours per sprite (%d)" % colours)
+	var p: PixelGenParams = gen.make_params(11)
+	p.overrides["accent_hue"] = 0.9
+	p.overrides["role"] = &"threat"
+	var path := "user://alien_round_trip.pixelgen.tres"
+	ResourceSaver.save(p, path)
+	var q := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as PixelGenParams
+	_check(q != null and gen.render_image(q).get_data() == gen.render_image(p).get_data(), "alien: preset round trip")
+	var sheet: Image = gen.regular_sheet(p)
+	_check(sheet.get_size() == Vector2i(320, 64), "alien: regular sheet is 320x64")
+	_check(sheet.get_region(Rect2i(192, 0, 64, 64)).get_data() == gen.render_image(p).get_data(), "alien: sheet column 3 is the threat")
+	var two: Image = gen.regular_sheet(p, 2)
+	_check(two.get_size() == Vector2i(320, 128) and two.get_region(Rect2i(0, 0, 320, 64)).get_data() == sheet.get_data(),
+		"alien: firing row goes under the normal row")
+	_check(two.get_region(Rect2i(0, 64, 320, 64)).get_data() != sheet.get_data(), "alien: the firing row differs")
+	var elites: Image = gen.elite_sheet(p)
+	_check(elites.get_size() == Vector2i(512, 128), "alien: elite sheet is 512x128")
+	var mini: Image = gen.mini_boss(p)
+	var hit: Rect2i = gen.hitbox(mini)
+	_check(mini.get_size() == Vector2i(128, 128) and hit.size.x > 40 and hit.size.y > 40 and Rect2i(0, 0, 128, 128).encloses(hit),
+		"alien: mini-boss is 128 px with a hitbox inside the frame (%s)" % hit)
+	p.size_px = 128
+	_check(gen.render_image(p).get_size() == Vector2i(128, 128), "alien: scales to a 128 px canvas")
+
+	var write := "--write-alien-references" in OS.get_cmdline_user_args()
+	if write:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ALIEN_REFERENCE))
+	for r in ALIEN_REFERENCE_SHEETS:
+		var rp: PixelGenParams = gen.make_params(r[1])
+		rp.overrides["accent_hue"] = r[2]
+		var outputs := {
+			"%s_regular_enemy.png" % r[0]: gen.regular_sheet(rp, 2),
+			"%s_elite_enemy.png" % r[0]: gen.elite_sheet(rp),
+			"%s_mini_boss.png" % r[0]: gen.mini_boss(rp),
+		}
+		for f in outputs:
+			var img: Image = outputs[f]
+			var ref_path := ProjectSettings.globalize_path(ALIEN_REFERENCE.path_join(f))
+			if write:
+				img.save_png(ref_path)
+			var ref := Image.load_from_file(ref_path) if FileAccess.file_exists(ref_path) else null
+			if ref:
+				ref.convert(Image.FORMAT_RGBA8)
+			_check(ref != null and ref.get_data() == img.get_data(), "alien reference %s" % f)
+
+
+## Planet-group families, galaxy factions, generated rosters and the galaxy
+## mini-boss atlas.
+func _alien_galaxies() -> void:
+	var plans = load("res://addons/pixelgen/enemies/alien_plans.gd")
+	var giants: Dictionary = plans.faction(5, {"family": &"giants"})
+	_check(giants.spice == "tentacles" and giants.mini == "creature" and plans.FAMILIES[&"giants"].hulls.has(giants.hull),
+		"alien: the giants family prefers tentacles, creatures and its own hulls")
+	_check(plans.faction(5) == plans.faction(5, {}) and not plans.faction(5).has("spice"), "alien: no options, no family")
+	var g1: Dictionary = plans.faction(1, {"galaxy": 77})
+	var g2: Dictionary = plans.faction(2, {"galaxy": 77})
+	_check(g1.metal_hue == g2.metal_hue and g1.accent2 == g2.accent2 and g1.trim == g2.trim, "alien: one galaxy shares metal, accents and trim")
+	_check(plans.faction(1).metal_hue != g1.metal_hue or plans.faction(2).metal_hue != g2.metal_hue, "alien: the galaxy look replaces the roster's own")
+	_check(PixelGenEnemyRoster.palette_hue(PackedColorArray([Color(0.5, 0.5, 0.5)]), 0.3) == 0.3, "palette_hue falls back for grey palettes")
+
+	# A generated roster: Arkerion's files, a roster file that re-makes them.
+	var r := PixelGenEnemyRoster.generated(123, 0.6, &"artificial", 9)
+	r.frames = 2
+	_check(r.is_generated() and r.slots().size() == 10 and r.slots()[3][2] == "alien/threat", "generated roster slots")
+	_check(r.render(null, "alien/grunt").get_size() == Vector2i(64, 64) and r.render(null, "alien/elite_1").get_size() == Vector2i(128, 128),
+		"generated roster renders its slots")
+	var sh := r.sheets(null)
+	_check((sh.regular as Image).get_size() == Vector2i(320, 128) and (sh.elite as Image).get_size() == Vector2i(512, 128)
+		and (sh.mini_boss as Image).get_size() == Vector2i(128, 128) and sh.hitbox == (sh.mini_boss as Image).get_used_rect(),
+		"generated roster sheets in Arkerion's sizes")
+	var dir := ProjectSettings.globalize_path("user://unit_test_alien_roster")
+	var files := r.export(null, dir, "planet_7")
+	_check(Array(files).map(func(f: String) -> String: return f.get_file()) == ["planet_7_regular_enemy.png", "planet_7_elite_enemy.png",
+		"planet_7_mini_boss.png", "planet_7_mini_boss_hitbox.txt", "planet_7.roster.tres"], "generated roster export files: %s" % [files])
+	var loaded := ResourceLoader.load(dir.path_join("planet_7.roster.tres"), "", ResourceLoader.CACHE_MODE_IGNORE) as PixelGenEnemyRoster
+	_check(loaded != null and loaded.is_generated() and loaded.sheets(null).elite.get_data() == (sh.elite as Image).get_data()
+		and loaded.sheets(null).regular.get_data() == (sh.regular as Image).get_data(), "generated roster file re-makes the same sheets")
+
+	# Galaxies: families follow the planets' groups, mini-boss kinds are spread out.
+	var style: PixelGenGalaxyStyle = PixelGenRegistry.galaxy_styles()[0]
+	var planets := []
+	for i in 8:
+		planets.append(style.planet_params(i))
+	var rosters := style.alien_rosters(planets)
+	var again := style.alien_rosters(planets)
+	var same := true
+	var families := true
+	var kinds := {}
+	for i in rosters.size():
+		same = same and rosters[i].alien_seed == again[i].alien_seed and rosters[i].mini_kind == again[i].mini_kind
+		families = families and rosters[i].family == PixelGenRegistry.find((planets[i] as PixelGenParams).generator_id).get_group()
+		var k: String = rosters[i].mini_kind if not rosters[i].mini_kind.is_empty() else plans.mini_kind(rosters[i].alien_seed, rosters[i].alien_opts())
+		kinds[k] = kinds.get(k, 0) + 1
+	_check(same, "galaxy alien rosters are the same every time")
+	_check(families and rosters.all(func(x): return x.galaxy_seed == style.galaxy_seed), "galaxy alien rosters follow planet groups and share the galaxy")
+	_check(kinds.size() == 4 and kinds.values().max() - kinds.values().min() <= 1, "galaxy mini-boss kinds are spread out: %s" % kinds)
+	_check(rosters.all(func(x): return absf(wrapf(x.hue - style.color.h, -0.5, 0.5)) < 0.15), "galaxy alien accents stay near the galaxy colour")
+	var adir := ProjectSettings.globalize_path("user://unit_test_alien_atlas")
+	DirAccess.make_dir_recursive_absolute(adir)
+	var written := PixelGenExporter.write_mini_boss_atlas(rosters.slice(0, 3), adir)
+	var atlas := Image.load_from_file(adir.path_join("mini_bosses.png"))
+	var txt := FileAccess.get_file_as_string(adir.path_join("mini_boss_hitboxes.txt"))
+	_check(written.size() == 2 and atlas != null and atlas.get_size() == Vector2i(384, 128) and txt.count("Rect2(") == 3,
+		"galaxy mini-boss atlas: 3 frames and 3 hitboxes")
+
+
 ## Halo and rings work on any planet: bigger frame, extra layers, palette unchanged.
 func _planet_extras() -> void:
 	var gen := PixelGenRegistry.find(&"planet.terran_wet") as PixelGenShaderPlanet
@@ -368,7 +529,8 @@ func _planet_extras() -> void:
 			&"planet.iron_world", &"planet.hurricane_world", &"planet.ring_giant", &"planet.wolf_rayet", &"planet.jump_gate", &"planet.planet_collision",
 			&"planet.red_giant", &"planet.canyon_world", &"planet.contact_binary", &"planet.orbital_ring_world", &"planet.einstein_ring",
 			&"planet.ruined_world", &"planet.glowing_sea", &"planet.salt_flats", &"planet.magnetar", &"planet.black_hole_binary",
-			&"planet.pastel_giant", &"planet.iceberg_sea", &"planet.obsidian_world", &"planet.protostar", &"planet.habitat_cylinder", &"planet.dark_nebula"]:
+			&"planet.pastel_giant", &"planet.iceberg_sea", &"planet.obsidian_world", &"planet.protostar", &"planet.habitat_cylinder", &"planet.dark_nebula",
+			&"planet.ring_galaxy", &"planet.colliding_galaxies"]:
 		var g := PixelGenRegistry.find(id)
 		_check(g != null and g.random_colors(PixelGenSeedStream.new(5)).size() == g.default_colors().size(),
 			"%s: recipe fills the whole palette" % id)
@@ -385,3 +547,99 @@ func _planet_groups() -> void:
 	_check(flat == PixelGenRegistry.of_category(&"planet"), "grouped list keeps the type order (%d types)" % flat.size())
 	_check(PixelGenRegistry.find(&"planet.storm_giant").get_group() == &"giants" and PixelGenRegistry.find(&"planet.star").get_group() == &"stars",
 		"storm giant is a giant, star is a star")
+
+
+## A tiny made-up part kit (so the test needs no drawn art): parts drawn as
+## outlined boxes in the kit's colour keys, several per sheet.
+func _kit_part(img: Image, r: Rect2i, glow: Color, glow_rect: Rect2i) -> void:
+	img.fill_rect(r, Color(0.08, 0.08, 0.1))
+	img.fill_rect(r.grow(-1), Color(0.35, 0.38, 0.45))
+	img.fill_rect(Rect2i(r.position + glow_rect.position, glow_rect.size), glow)
+
+
+func _kit_sheet(path: String, cells: Array, cell: Vector2i) -> void:
+	var img := Image.create_empty(cell.x * cells.size() + 4, cell.y + 4, false, Image.FORMAT_RGBA8)
+	for i in cells.size():
+		var c: Array = cells[i]
+		_kit_part(img, Rect2i(i * cell.x + 2, 2, c[0], c[1]), c[2], c[3])
+	img.save_png(path)
+
+
+func _alien_kit() -> void:
+	var kit = load("res://addons/pixelgen/enemies/alien_kit.gd")
+	var plans = load("res://addons/pixelgen/enemies/alien_plans.gd")
+	_check(kit != null and kit.can_instantiate(), "alien kit script compiles")
+	if kit == null or not kit.can_instantiate():
+		return
+	var root := ProjectSettings.globalize_path("user://unit_test_kit")
+	DirAccess.make_dir_recursive_absolute(root.path_join("S"))
+	DirAccess.make_dir_recursive_absolute(root.path_join("L"))
+	var cyan := Color(0.1, 0.9, 1.0)
+	var mag := Color(0.9, 0.2, 0.8)
+	var s := root.path_join("S")
+	var l := root.path_join("L")
+	_kit_sheet(s.path_join("S1_hull.png"), [[24, 44, cyan, Rect2i(10, 4, 4, 30)], [30, 40, cyan, Rect2i(13, 6, 4, 20)],
+		[36, 42, cyan, Rect2i(16, 30, 4, 8)], [28, 46, cyan, Rect2i(12, 2, 4, 6)]], Vector2i(48, 56))
+	_kit_sheet(s.path_join("S2_body.png"), [[36, 36, mag, Rect2i(4, 4, 28, 10)], [40, 34, mag, Rect2i(4, 20, 32, 6)],
+		[32, 38, mag, Rect2i(6, 6, 6, 26)]], Vector2i(48, 48))
+	_kit_sheet(s.path_join("S3_wing.png"), [[16, 24, cyan, Rect2i(2, 18, 10, 2)], [14, 26, cyan, Rect2i(2, 20, 8, 2)]], Vector2i(24, 32))
+	# Engines: the second has its glow at the bottom (wrong end) and is dropped.
+	_kit_sheet(s.path_join("S4_engine.png"), [[10, 18, cyan, Rect2i(2, 1, 6, 3)], [10, 18, cyan, Rect2i(2, 14, 6, 3)]], Vector2i(16, 24))
+	# Cores: the second is tall (a tiny ship, not a core) and is dropped.
+	_kit_sheet(s.path_join("S8_core.png"), [[12, 12, cyan, Rect2i(3, 3, 6, 6)], [10, 22, cyan, Rect2i(3, 3, 4, 6)]], Vector2i(32, 32))
+	_kit_sheet(s.path_join("S5_weapon.png"), [[10, 18, cyan, Rect2i(2, 14, 6, 3)]], Vector2i(16, 24))
+	_kit_sheet(l.path_join("L1_hull.png"), [[48, 88, cyan, Rect2i(20, 8, 8, 60)], [60, 80, cyan, Rect2i(26, 10, 8, 40)],
+		[72, 84, cyan, Rect2i(32, 60, 8, 16)]], Vector2i(96, 112))
+	_kit_sheet(l.path_join("L2_body.png"), [[72, 72, mag, Rect2i(8, 8, 56, 20)], [80, 68, mag, Rect2i(8, 40, 64, 12)]], Vector2i(96, 96))
+	_kit_sheet(l.path_join("L11_centre.png"), [[84, 84, cyan, Rect2i(30, 30, 24, 24)], [90, 80, mag, Rect2i(20, 20, 50, 40)]], Vector2i(96, 96))
+	var dir := "user://unit_test_kit"
+	kit.reload()
+	var k: Dictionary = kit.kit(dir)
+	var counts := {}
+	for kind in [&"hull", &"body", &"wing", &"engine", &"core", &"weapon"]:
+		counts[kind] = (k.S as Dictionary).get(kind, []).size()
+	_check(counts == {&"hull": 4, &"body": 3, &"wing": 2, &"engine": 1, &"core": 1, &"weapon": 0},
+		"alien kit: sheets cut into parts, rule breakers and skipped kinds left out: %s" % [counts])
+	_check((k.L as Dictionary).get(&"centre", []).size() == 2 and kit.available(dir), "alien kit: large parts and centrepieces")
+	_check(not kit.available("user://no_such_kit"), "alien kit: a missing folder is no kit")
+	var wing: Dictionary = (k.S as Dictionary)[&"wing"][0]
+	_check(wing.w == 16 and wing.h == 24 and wing.glow > 0.0 and wing.root_y == 11, "alien kit: parts are measured")
+
+	var o := {"style": &"kit", "kit_dir": dir}
+	var a: Image = plans.render(&"grunt", 7, 0.0, 64, 0, o)
+	_check(a.get_size() == Vector2i(64, 64) and a.get_data() == plans.render(&"grunt", 7, 0.0, 64, 0, o).get_data(),
+		"alien kit: same seed, same enemy")
+	var hard := true
+	var off_key := 0
+	for y in 64:
+		for x in 64:
+			var c := a.get_pixel(x, y)
+			hard = hard and (c.a == 0.0 or c.a == 1.0)
+			if c.a > 0.5 and c.s > 0.3 and c.v > 0.3 and absf(c.h - 0.5) < 0.08:
+				off_key += 1
+	_check(hard and off_key == 0, "alien kit: hard alpha, cyan recoloured to the accent (%d cyan pixels left)" % off_key)
+	var used := a.get_used_rect()
+	_check(used.position.x >= 1 and used.position.y >= 1 and used.end.x <= 63 and used.end.y <= 63, "alien kit: the enemy fits the frame")
+	_check(plans.render(&"grunt", 7, 0.0, 64, 1, o).get_data() != a.get_data(), "alien kit: the firing pose differs")
+	var sheet: Image = plans.regular_sheet(7, 0.3, 64, 1, o)
+	var distinct := {}
+	for i in 5:
+		distinct[sheet.get_region(Rect2i(i * 64, 0, 64, 64)).get_data()] = true
+	_check(distinct.size() == 5, "alien kit: five different regulars")
+	# A variant changes its own slot only.
+	var vo := {"style": &"kit", "kit_dir": dir, "variants": {"grunt": 12345}}
+	var vsheet: Image = plans.regular_sheet(7, 0.3, 64, 1, vo)
+	var others_same := true
+	for i in range(1, 5):
+		var rect := Rect2i(i * 64, 0, 64, 64)
+		others_same = others_same and vsheet.get_region(rect).get_data() == sheet.get_region(rect).get_data()
+	_check(others_same and vsheet.get_region(Rect2i(0, 0, 64, 64)).get_data() != sheet.get_region(Rect2i(0, 0, 64, 64)).get_data(),
+		"alien kit: a slot's variant leaves the other slots alone")
+	var big: Image = plans.render(&"elite_2", 7, 0.3, 64, 0, o)
+	var boss: Image = plans.render(&"mini_boss", 7, 0.3, 64, 0, o)
+	_check(big.get_size() == Vector2i(128, 128) and boss.get_size() == Vector2i(128, 128) and boss.get_used_rect().size.x >= 80,
+		"alien kit: elites and mini-boss at 128 px from the large parts")
+	var none := {"style": &"kit", "kit_dir": "user://no_such_kit"}
+	_check(plans.render(&"grunt", 7, 0.3, 64, 0, none).get_data() == plans.render(&"grunt", 7, 0.3).get_data(),
+		"alien kit: no kit, painted instead")
+	kit.reload()

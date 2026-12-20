@@ -8,6 +8,10 @@ extends Control
 ##   GALAXY  pick a style on the left and set the galaxy up; the middle shows the
 ##           galaxy as cards (planet + its enemies); the inspector shows the
 ##           selected planet, which opens in PLANET mode with one click.
+##   ALIENS  the current planet's enemies: generated from a seed (or picked from
+##           a sprite library and recoloured), shown large; click a slot to pick
+##           one of its variants. Its source, seed, family and colours apply
+##           everywhere: under the planet, on the galaxy cards and in exports.
 ## EXPORT… (top right) opens a sheet with output, name, folder, enemies and batch.
 ## Everything renders through the pixelgen core (addons/pixelgen), so what you
 ## export is exactly what a saved preset re-bakes.
@@ -45,7 +49,7 @@ void fragment() {
 }
 """
 
-enum Mode { PLANET, GALAXY }
+enum Mode { PLANET, GALAXY, ALIENS }
 enum Output { ARKERION_SHEET, GRID_SHEET, PNG, GIF }
 const OUTPUT_NAMES := {
 	Output.ARKERION_SHEET: "ARKERION SHEET (50X3)",
@@ -54,6 +58,13 @@ const OUTPUT_NAMES := {
 	Output.GIF: "GIF",
 }
 const ENEMY_SLOT_TITLES := ["Grunt", "Spreader", "Tank", "Threat", "Spice", "Elite 1", "Elite 2", "Elite 3", "Elite 4", "Mini-boss"]
+## Role names of the 10 slots, as PixelGenAlienPlans uses them.
+const SLOT_ROLES: Array[StringName] = [&"grunt", &"spreader", &"tank", &"threat", &"spice",
+	&"elite_0", &"elite_1", &"elite_2", &"elite_3", &"mini_boss"]
+## Short slot titles for the ALIENS grid (the cells are narrow).
+const SLOT_SHORT := ["GRUNT", "SPREAD", "TANK", "THREAT", "SPICE", "ELITE 1", "ELITE 2", "ELITE 3", "ELITE 4", "MINI-BOSS"]
+const AlienPlans := preload("res://addons/pixelgen/enemies/alien_plans.gd")
+const AlienKit := preload("res://addons/pixelgen/enemies/alien_kit.gd")
 
 # Colours of the interface (the planets bring their own).
 const PANEL_BG := Color(0.02, 0.02, 0.06, 0.78)
@@ -127,6 +138,36 @@ var _enemy_seed: LineEdit
 var _enemy_recolor: Button
 var _enemy_sliders := {}
 var _enemy_timer: Timer
+var _strip_title: Label
+var _planet_enemies_hint: Label
+
+# --- ALIENS mode ----------------------------------------------------------------------
+## &"generated" (procedural, PixelGenAlienPlans) or &"library" (recoloured sprites). Remembered.
+var enemy_source := &"generated"
+## Generated rosters: 2 = regular sheets with the firing row. Remembered.
+var enemy_frames := 1
+## Generated enemies: &"kit" (from the part kit, when there is one) or &"painted".
+var enemy_style := &"kit"
+var _style_toggle: Button
+var _left_aliens: VBoxContainer
+var _center_aliens: Control
+var _insp_aliens: VBoxContainer
+var _source_buttons: Array[Button] = []
+var _family: OptionButton
+var _frames_toggle: Button
+var _library_box: VBoxContainer
+var _library_colours: VBoxContainer
+var _alien_grid: Control
+var _alien_cells: Array[Dictionary] = []
+var _alien_selected := 0
+var _variant_title: Label
+var _variant_box: HFlowContainer
+var _variant_page := 0
+var _alien_info: Label
+var _anim_timer: Timer
+var _anim_frame := 0
+## Rendered enemy sprites, keyed by roster state + slot + frame (see _roster_image).
+var _image_cache := {}
 
 # --- GALAXY mode --------------------------------------------------------------------
 var galaxy: PixelGenGalaxyStyle
@@ -477,9 +518,9 @@ func _build_top_bar() -> Control:
 	gap.custom_minimum_size.x = 20
 	row.add_child(gap)
 	var group := ButtonGroup.new()
-	for i in 2:
+	for i in 3:
 		var b := Button.new()
-		b.text = ["PLANET", "GALAXY"][i]
+		b.text = ["PLANET", "GALAXY", "ALIENS"][i]
 		b.toggle_mode = true
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
@@ -539,6 +580,11 @@ func _build_left() -> Control:
 	_left_galaxy.add_theme_constant_override("separation", 5)
 	box.add_child(_left_galaxy)
 	_build_galaxy_settings(_left_galaxy)
+
+	_left_aliens = VBoxContainer.new()
+	_left_aliens.add_theme_constant_override("separation", 5)
+	box.add_child(_left_aliens)
+	_build_alien_settings(_left_aliens)
 	return panel
 
 
@@ -592,15 +638,14 @@ func _build_center() -> Control:
 		seed_bar.add_child(c)
 	_center_planet.add_child(seed_bar)
 
-	var enemies_title := _label("ENEMIES · CLICK TO SWAP", true)
-	enemies_title.tooltip_text = "Left-click: next design for that slot. Right-click: previous one."
-	enemies_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_center_planet.add_child(enemies_title)
+	_strip_title = _label("ENEMIES", true)
+	_strip_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_center_planet.add_child(_strip_title)
 	_enemy_strip = Control.new()
 	_enemy_strip.custom_minimum_size.y = 210
 	_enemy_strip.resized.connect(_layout_enemies)
 	_center_planet.add_child(_enemy_strip)
-	_enemy_empty_note = _label("NO ENEMY DESIGNS. CHOOSE A FOLDER UNDER ENEMIES ON THE RIGHT.", true)
+	_enemy_empty_note = _label("NO ENEMY DESIGNS. CHOOSE A FOLDER IN THE ALIENS TAB.", true)
 	_enemy_empty_note.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_enemy_empty_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_enemy_empty_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -614,11 +659,42 @@ func _build_center() -> Control:
 	_galaxy_grid.resized.connect(_layout_galaxy)
 	_center_galaxy.add_child(_galaxy_grid)
 
+	_center_aliens = VBoxContainer.new()
+	_center_aliens.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_center_aliens.add_theme_constant_override("separation", 8)
+	center.add_child(_center_aliens)
+	_alien_grid = Control.new()
+	_alien_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_alien_grid.resized.connect(_layout_aliens)
+	_center_aliens.add_child(_alien_grid)
+	for i in SLOT_ROLES.size():
+		_alien_cells.append(_make_alien_cell(i))
+	var variants := PanelContainer.new()
+	variants.add_theme_stylebox_override("panel", _box(PANEL_BG, 10, 8))
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	variants.add_child(vbox)
+	_variant_title = _label("", true)
+	vbox.add_child(_hbox([_variant_title, _button("MORE", func() -> void:
+		_variant_page += 1
+		_refresh_variants(), "Other variants for this slot")]))
+	_variant_box = HFlowContainer.new()
+	_variant_box.add_theme_constant_override("h_separation", 6)
+	_variant_box.add_theme_constant_override("v_separation", 6)
+	vbox.add_child(_variant_box)
+	_center_aliens.add_child(variants)
+
 	_enemy_timer = Timer.new()
 	_enemy_timer.one_shot = true
 	_enemy_timer.wait_time = 0.12
 	_enemy_timer.timeout.connect(refresh_enemies)
 	add_child(_enemy_timer)
+	_anim_timer = Timer.new()
+	_anim_timer.wait_time = 0.5
+	_anim_timer.timeout.connect(func() -> void:
+		_anim_frame = 1 - _anim_frame
+		_show_alien_frames())
+	add_child(_anim_timer)
 	return center
 
 
@@ -637,7 +713,10 @@ func _build_right() -> Control:
 	box.add_child(_insp_planet)
 	_build_look(_section(_insp_planet, "LOOK"))
 	_build_colours(_section(_insp_planet, "COLOURS"))
-	_build_enemies(_section(_insp_planet, "ENEMIES"))
+	var enemies := _section(_insp_planet, "ENEMIES")
+	_planet_enemies_hint = _hint("")
+	enemies.add_child(_planet_enemies_hint)
+	enemies.add_child(_button("OPEN ALIENS TAB", func() -> void: set_mode(Mode.ALIENS), "Source, seed, family, colours and variants"))
 	_build_shape(_section(_insp_planet, "SHAPE", false))
 	_build_preset(_section(_insp_planet, "PRESET", false))
 
@@ -653,6 +732,11 @@ func _build_right() -> Control:
 	sel.add_child(_selected_enemies)
 	sel.add_child(_button("OPEN IN PLANET MODE", func() -> void: open_galaxy_planet(_galaxy_selected)))
 	sel.add_child(_hint("Click a card to select it, double-click to open it."))
+
+	_insp_aliens = VBoxContainer.new()
+	_insp_aliens.add_theme_constant_override("separation", 4)
+	box.add_child(_insp_aliens)
+	_build_enemies(_insp_aliens)
 	return panel
 
 
@@ -715,39 +799,103 @@ func _build_colours(sec: VBoxContainer) -> void:
 	]))
 
 
-func _build_enemies(sec: VBoxContainer) -> void:
+## The ALIENS left panel: where enemies come from.
+func _build_alien_settings(box: VBoxContainer) -> void:
+	box.add_child(_label("ENEMIES FROM", true))
+	var group := ButtonGroup.new()
+	for spec in [[&"generated", "GENERATED", "New shapes from a seed, in Arkerion's style"],
+			[&"library", "SPRITE LIBRARY", "Hand-made designs picked by seed and recoloured"]]:
+		var b := Button.new()
+		b.text = spec[1]
+		b.tooltip_text = spec[2]
+		b.toggle_mode = true
+		b.button_group = group
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(set_enemy_source.bind(spec[0]))
+		box.add_child(b)
+		_source_buttons.append(b)
+	_enemy_seed = LineEdit.new()
+	_enemy_seed.text = "1"
+	_enemy_seed.tooltip_text = "The roster seed: one seed is one set of enemies"
+	_enemy_seed.text_submitted.connect(func(_t: String) -> void: _new_roster())
+	box.add_child(_row("SEED", _hbox([_enemy_seed, _button("NEW", func() -> void:
+		_enemy_seed.text = str(randi() % 2147483647)
+		_new_roster(), "A new set of enemies")]), 70))
+	_family = OptionButton.new()
+	_family.focus_mode = Control.FOCUS_NONE
+	_family.fit_to_longest_item = false
+	_family.add_item("AUTO (PLANET)")
+	_family.add_item("NONE")
+	for g in PixelGenRegistry.PLANET_GROUPS:
+		_family.add_item(String(PixelGenRegistry.PLANET_GROUPS[g]).to_upper())
+	_family.tooltip_text = "Shapes follow a planet group (AUTO: the planet on show)"
+	_family.item_selected.connect(func(_i: int) -> void:
+		if roster and roster.is_generated():
+			roster.family = _current_family()
+			_queue_enemy_refresh())
+	box.add_child(_row("FAMILY", _family, 70))
+	_frames_toggle = _toggle(enemy_frames == 2, func(on: bool) -> void:
+		enemy_frames = 2 if on else 1
+		if roster:
+			roster.frames = enemy_frames
+		_save_settings()
+		_show_alien_frames())
+	_frames_toggle.tooltip_text = "Regular sheets get a second row: the pose Arkerion shows when an enemy fires (set the planet's anim_rows to 2)"
+	box.add_child(_row("FIRING ROW", _frames_toggle, 150))
+	_style_toggle = _toggle(enemy_style == &"kit", func(on: bool) -> void:
+		set_enemy_style(&"kit" if on else &"painted"))
+	_style_toggle.tooltip_text = "On: enemies are assembled from the drawn part kit (part_library). Off: painted from shapes"
+	box.add_child(_row("PART KIT", _style_toggle, 150))
+	_library_box = VBoxContainer.new()
+	_library_box.add_theme_constant_override("separation", 5)
+	box.add_child(_library_box)
 	_enemy_folder_label = _label("", true)
 	_enemy_folder_label.clip_text = true
 	_enemy_folder_label.tooltip_text = "Where the enemy designs come from"
-	sec.add_child(_row("DESIGNS", _enemy_folder_label))
-	sec.add_child(_hbox([
+	_library_box.add_child(_row("DESIGNS", _enemy_folder_label, 90))
+	_library_box.add_child(_hbox([
 		_button("CHOOSE FOLDER", _choose_enemy_folder, "A folder laid out like Arkerion's assets/sprites/enemies"),
 		_button("BUILT-IN", func() -> void:
 			set_enemy_folder("")
 			_save_settings(), "Use the built-in copy of Arkerion's enemies"),
 	]))
-	_enemy_seed = LineEdit.new()
-	_enemy_seed.text = "1"
-	_enemy_seed.tooltip_text = "Picks which designs make up the roster"
-	_enemy_seed.text_submitted.connect(func(_t: String) -> void: _new_roster())
-	sec.add_child(_row("ROSTER", _hbox([_enemy_seed, _button("NEW", func() -> void:
-		_enemy_seed.text = str(randi() % 2147483647)
-		_new_roster(), "A new set of designs")])))
+	box.add_child(_hint("Click a slot to see its variants; click a variant to use it."))
+
+
+## The ALIENS inspector: the selected slot, colours, roster files.
+func _build_enemies(box: VBoxContainer) -> void:
+	var sel := _section(box, "SELECTED")
+	_alien_info = _label("")
+	_alien_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sel.add_child(_alien_info)
+	sel.add_child(_button("RESET SLOT", func() -> void: reset_alien_slot(_alien_selected), "Back to the roster seed's own shape"))
+	var col := _section(box, "COLOURS")
+	var hue_row := _slider_row("HUE", 0.0, 1.0, 0.01, 0.0, func(v: float) -> void:
+		roster.hue = v
+		_queue_enemy_refresh())
+	_enemy_sliders["hue"] = hue_row.get_child(1)
+	col.add_child(hue_row)
+	col.add_child(_button("MATCH PLANET COLOUR", match_planet_colour, "Use the planet's main colour as the enemy hue"))
+	_library_colours = VBoxContainer.new()
+	_library_colours.add_theme_constant_override("separation", 4)
+	col.add_child(_library_colours)
 	_enemy_recolor = _toggle(true, func(on: bool) -> void:
 		roster.recolor = on
 		_queue_enemy_refresh())
 	_enemy_recolor.tooltip_text = "Off keeps the designs' own colours"
-	sec.add_child(_row("RECOLOUR", _enemy_recolor))
-	for spec in [["hue", "HUE", 1.0], ["body_tint", "METAL", 1.0], ["unify", "UNIFY", 1.0], ["saturation", "SATURATION", 2.0], ["brightness", "BRIGHTNESS", 2.0]]:
+	_library_colours.add_child(_row("RECOLOUR", _enemy_recolor))
+	for spec in [["body_tint", "METAL", 1.0], ["unify", "UNIFY", 1.0], ["saturation", "SATURATION", 2.0], ["brightness", "BRIGHTNESS", 2.0]]:
 		var prop: String = spec[0]
 		var row := _slider_row(spec[1], 0.0, spec[2], 0.01, 0.0, func(v: float) -> void:
 			roster.set(prop, v)
 			_queue_enemy_refresh())
 		_enemy_sliders[prop] = row.get_child(1)
-		sec.add_child(row)
+		_library_colours.add_child(row)
 	(_enemy_sliders["unify"] as HSlider).tooltip_text = "Pulls multi-coloured designs onto one hue"
-	sec.add_child(_button("MATCH PLANET COLOUR", match_planet_colour, "Use the planet's main colour as the enemy hue"))
-	sec.add_child(_hbox([_button("SAVE ROSTER", _choose_save_roster), _button("LOAD ROSTER", _choose_load_roster)]))
+	var files := _section(box, "ROSTER")
+	files.add_child(_hint("A roster file keeps these enemies, to make them again later."))
+	files.add_child(_hbox([_button("SAVE ROSTER", _choose_save_roster), _button("LOAD ROSTER", _choose_load_roster)]))
+	files.add_child(_button("EXPORT ENEMIES", func() -> void: export_enemies(), "Write Arkerion's enemy files for the planet's name into the export folder"))
 
 
 func _build_shape(sec: VBoxContainer) -> void:
@@ -971,15 +1119,27 @@ func set_mode(new_mode: int) -> void:
 	for i in _mode_buttons.size():
 		_mode_buttons[i].set_pressed_no_signal(i == mode)
 	var planet := mode == Mode.PLANET
+	var galaxy_mode := mode == Mode.GALAXY
+	var aliens := mode == Mode.ALIENS
 	_left_planet.visible = planet
 	_center_planet.visible = planet
 	_insp_planet.visible = planet
-	_left_galaxy.visible = not planet
-	_center_galaxy.visible = not planet
-	_insp_galaxy.visible = not planet
+	_left_galaxy.visible = galaxy_mode
+	_center_galaxy.visible = galaxy_mode
+	_insp_galaxy.visible = galaxy_mode
+	_left_aliens.visible = aliens
+	_center_aliens.visible = aliens
+	_insp_aliens.visible = aliens
+	if aliens:
+		_anim_timer.start()
+	else:
+		_anim_timer.stop()
 	if planet:
 		refresh_enemies()
 		_status.text = "PLANET MODE. DRAG ON THE PLANET TO MOVE THE LIGHT."
+	elif aliens:
+		refresh_enemies()
+		_status.text = "ALIENS MODE. CLICK A SLOT FOR ITS VARIANTS."
 	else:
 		refresh_galaxy()
 
@@ -1020,6 +1180,7 @@ func select_type(index: int) -> void:
 	# A new type starts with its own rotation; don't show the old one.
 	_rotation.set_value_no_signal(0.0)
 	_rebuild_planet()
+	_sync_family()
 
 
 ## Presses the type's button and unfolds its group if it was folded.
@@ -1122,6 +1283,7 @@ func _open_params(p: PixelGenParams, rebuild := true) -> void:
 	palette_from_seed = false
 	if rebuild:
 		_rebuild_planet()
+	_sync_family()
 
 
 # --- colours ------------------------------------------------------------------
@@ -1277,6 +1439,12 @@ func set_enemy_folder(folder: String) -> int:
 
 
 func _new_roster() -> void:
+	if enemy_source == &"generated":
+		var r := PixelGenEnemyRoster.generated(int(_enemy_seed.text), roster.hue if roster else 0.58, _current_family())
+		r.frames = enemy_frames
+		r.style = enemy_style
+		set_roster(r)
+		return
 	var r := PixelGenEnemyRoster.pick(library, int(_enemy_seed.text)) if not library.ids.is_empty() else PixelGenEnemyRoster.new()
 	if roster:
 		for prop in ["recolor", "hue", "body_tint", "unify", "saturation", "brightness"]:
@@ -1286,15 +1454,94 @@ func _new_roster() -> void:
 	set_roster(r)
 
 
-## Shows `r` under the planet and in the ENEMIES section.
+## Generated enemies from the part kit (&"kit") or painted (&"painted").
+## Keeps the roster's seed, family and slot choices; galaxy cards follow.
+func set_enemy_style(style: StringName) -> void:
+	enemy_style = style
+	if roster and roster.is_generated():
+		roster.style = style
+	for r in _galaxy_rosters:
+		if r.is_generated():
+			r.style = style
+	_sync_source_controls()
+	_save_settings()
+	_queue_enemy_refresh()
+	if mode == Mode.GALAXY and not _galaxy_params.is_empty():
+		_show_galaxy(_galaxy_params)
+
+
+## Switches where enemies come from (&"generated" or &"library") and makes a
+## new roster from the same seed. Galaxy cards follow.
+func set_enemy_source(source: StringName) -> void:
+	enemy_source = source
+	_sync_source_controls()
+	_new_roster()
+	_save_settings()
+	if not _galaxy_params.is_empty():
+		_galaxy_rosters = _galaxy_rosters_for(_galaxy_params)
+		if mode == Mode.GALAXY:
+			_show_galaxy(_galaxy_params)
+
+
+func _sync_source_controls() -> void:
+	var generated := enemy_source == &"generated"
+	for i in _source_buttons.size():
+		_source_buttons[i].set_pressed_no_signal((i == 0) == generated)
+	_library_box.visible = not generated
+	_library_colours.visible = not generated
+	_family.disabled = not generated
+	_frames_toggle.disabled = not generated
+	_style_toggle.disabled = not generated or not AlienKit.available()
+	var kit_on := enemy_style == &"kit" and AlienKit.available()
+	_style_toggle.set_pressed_no_signal(kit_on)
+	_style_toggle.text = "ON" if kit_on else "OFF"
+	_strip_title.text = "ENEMIES · CLICK TO OPEN IN ALIENS" if generated else "ENEMIES · CLICK TO SWAP"
+	_strip_title.tooltip_text = "" if generated else "Left-click: next design for that slot. Right-click: previous one."
+	_planet_enemies_hint.text = ("Generated enemies, roster seed %s." if generated else "Sprite library, roster seed %s.") % _enemy_seed.text \
+		+ " Change them in the ALIENS tab."
+
+
+## The planet group generated enemies follow: the FAMILY choice, or the planet
+## on show for AUTO.
+func _current_family() -> StringName:
+	var i := _family.selected if _family else 0
+	if i <= 0:
+		return gen.get_group() if gen else &""
+	if i == 1:
+		return &""
+	return PixelGenRegistry.PLANET_GROUPS.keys()[i - 2]
+
+
+## With FAMILY on AUTO, generated enemies follow the planet on show.
+func _sync_family() -> void:
+	if roster and roster.is_generated() and _family and _family.selected == 0 and roster.family != _current_family():
+		roster.family = _current_family()
+		_queue_enemy_refresh()
+
+
+## Shows `r` under the planet and in the ALIENS tab.
 func set_roster(r: PixelGenEnemyRoster) -> void:
 	roster = r
+	if r.is_generated() != (enemy_source == &"generated"):
+		enemy_source = &"generated" if r.is_generated() else &"library"
+	if r.is_generated():
+		_enemy_seed.text = str(r.alien_seed)
+		enemy_frames = r.frames
+		enemy_style = r.style
+		_sync_source_controls()
+		_frames_toggle.set_pressed_no_signal(r.frames == 2)
+		_frames_toggle.text = "ON" if r.frames == 2 else "OFF"
+		if r.family != _current_family():
+			var keys := PixelGenRegistry.PLANET_GROUPS.keys()
+			_family.select(1 if r.family == &"" else keys.find(r.family) + 2)
+	_sync_source_controls()
 	for prop in _enemy_sliders:
 		var slider: HSlider = _enemy_sliders[prop]
 		slider.set_value_no_signal(roster.get(prop))
 		(slider.get_parent().get_child(2) as Label).text = _fmt(roster.get(prop), TYPE_FLOAT)
 	_enemy_recolor.set_pressed_no_signal(roster.recolor)
 	_enemy_recolor.text = "ON" if roster.recolor else "OFF"
+	_variant_page = 0
 	refresh_enemies()
 
 
@@ -1302,11 +1549,27 @@ func _queue_enemy_refresh() -> void:
 	_enemy_timer.start()
 
 
-## Renders the roster into the strip under the planet.
+## Whether `r` can draw slot `id` (generated rosters always can).
+func _renderable(r: PixelGenEnemyRoster, id: String) -> bool:
+	return r.is_generated() or library.has(id)
+
+
+## One slot of roster `r` as an image, cached by everything that decides its pixels.
+func _roster_image(r: PixelGenEnemyRoster, id: String, frame := 0) -> Image:
+	var key := "%s|%s|%s|%d|%d|%.4f|%s|%d|%s|%s|%s|%.3f|%.3f|%.3f|%.3f|%s" % [r.source, r.style, id, frame, r.alien_seed, r.hue, r.family,
+		r.galaxy_seed, r.mini_kind, r.variants, r.recolor, r.body_tint, r.unify, r.saturation, r.brightness, enemy_folder]
+	if not _image_cache.has(key):
+		if _image_cache.size() > 400:
+			_image_cache.clear()
+		_image_cache[key] = r.render(recolor_gen, id, frame)
+	return _image_cache[key]
+
+
+## Renders the roster into the strip under the planet and the ALIENS grid.
 func refresh_enemies() -> void:
 	if _enemy_strip == null or roster == null:
 		return
-	_enemy_empty_note.visible = library.ids.is_empty()
+	_enemy_empty_note.visible = not roster.is_generated() and library.ids.is_empty()
 	var hue_colour := Color.from_hsv(roster.hue, 0.8, 0.9)
 	(_enemy_sliders["hue"] as HSlider).add_theme_stylebox_override("slider", _box(hue_colour.darkened(0.3), 0, 3))
 	var slots := roster.slots()
@@ -1319,18 +1582,29 @@ func refresh_enemies() -> void:
 		rect.mouse_filter = Control.MOUSE_FILTER_STOP
 		rect.gui_input.connect(func(e: InputEvent) -> void:
 			if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
-				swap_enemy(index, 1 if e.button_index == MOUSE_BUTTON_LEFT else -1))
+				if roster.is_generated():
+					open_aliens(index)
+				else:
+					swap_enemy(index, 1 if e.button_index == MOUSE_BUTTON_LEFT else -1))
 		_enemy_strip.add_child(rect)
 		_enemy_cells.append({"rect": rect})
 	for i in _enemy_cells.size():
 		var rect: TextureRect = _enemy_cells[i].rect
-		if i < slots.size() and library.has(slots[i][2]):
-			rect.texture = ImageTexture.create_from_image(roster.render(recolor_gen, slots[i][2]))
+		var cell: Dictionary = _alien_cells[i]
+		cell.frames = []
+		if i < slots.size() and _renderable(roster, slots[i][2]):
+			var img := _roster_image(roster, slots[i][2])
+			rect.texture = ImageTexture.create_from_image(img)
 			rect.tooltip_text = "%s: %s" % [ENEMY_SLOT_TITLES[i], slots[i][2]]
+			cell.frames = [rect.texture]
+			if roster.is_generated() and i < 5:
+				cell.frames.append(ImageTexture.create_from_image(_roster_image(roster, slots[i][2], 1)))
 		else:
 			rect.texture = null
 			rect.tooltip_text = ""
 	_layout_enemies()
+	_show_alien_frames()
+	select_alien_slot(_alien_selected)
 
 
 ## Two rows: the 5 regulars on top, the 4 elites and the mini-boss (bigger) below.
@@ -1353,8 +1627,9 @@ func _layout_enemies() -> void:
 
 
 ## Swaps the design in slot `index` (0-4 regulars, 5-8 elites, 9 mini-boss).
+## Library rosters only; generated rosters change slots through variants.
 func swap_enemy(index: int, step := 1) -> void:
-	if library.ids.is_empty():
+	if roster.is_generated() or library.ids.is_empty():
 		return
 	var kind := &"regular" if index < 5 else (&"elite" if index < 9 else &"mini_boss")
 	roster.swap(library, kind, index if index < 5 else (index - 5 if index < 9 else 0), step)
@@ -1372,16 +1647,184 @@ func match_planet_colour() -> void:
 		set_roster(roster)
 
 
-## Writes the roster's sheets and its .roster.tres. Returns the paths written.
+func _enemies_available() -> bool:
+	return enemy_source == &"generated" or not library.ids.is_empty()
+
+
+## Writes the roster's sheets and its .roster.tres (generated rosters also the
+## mini-boss hitbox file). Returns the paths written.
 func export_enemies() -> PackedStringArray:
-	if busy or library.ids.is_empty() or OS.has_feature("web"):
-		if library.ids.is_empty():
+	if busy or not _enemies_available() or OS.has_feature("web"):
+		if not _enemies_available():
 			_status.text = "CHOOSE AN ENEMY FOLDER FIRST."
 		return PackedStringArray()
 	var name := _file_name(int(_index.text), params.random_seed)
+	roster.frames = enemy_frames
 	var files := roster.export(recolor_gen, export_folder, name)
-	_status.text = ("SAVED %s ENEMIES (%d FILES)" % [name.to_upper(), files.size()]) if files.size() == 4 else "COULD NOT WRITE TO THE FOLDER."
+	_status.text = ("SAVED %s ENEMIES (%d FILES)" % [name.to_upper(), files.size()]) if files.size() >= 4 else "COULD NOT WRITE TO THE FOLDER."
 	return files
+
+
+# --- ALIENS mode -----------------------------------------------------------------------
+
+func _make_alien_cell(index: int) -> Dictionary:
+	var card := Panel.new()
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.tooltip_text = ENEMY_SLOT_TITLES[index]
+	card.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			select_alien_slot(index))
+	_alien_grid.add_child(card)
+	var rect := TextureRect.new()
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(rect)
+	var title := _label(SLOT_SHORT[index], true)
+	title.position = Vector2(6, 2)
+	card.add_child(title)
+	return {"card": card, "rect": rect, "frames": []}
+
+
+## Regulars on top (64 px shown 1.5x), elites below (128 px shown 1x), the
+## mini-boss in the third row; every cell has room for its title.
+func _layout_aliens() -> void:
+	var area := _alien_grid.size
+	var gap := 8.0
+	var title_h := 18.0
+	var reg: float = clampf(floor((area.x - gap * 4) / 5.0), 48.0, 96.0)
+	var big: float = clampf(floor((area.x - gap * 3) / 4.0), 64.0, 128.0)
+	big = minf(big, floor((area.y - reg - title_h * 3 - gap * 2) / 2.0))
+	for i in _alien_cells.size():
+		var c: Dictionary = _alien_cells[i]
+		var s := reg if i < 5 else big
+		var n := 5 if i < 5 else 4
+		var col := i if i < 5 else (i - 5 if i < 9 else 0)
+		var y := 0.0 if i < 5 else (reg + title_h + gap if i < 9 else reg + big + title_h * 2 + gap * 2)
+		var x0: float = floor((area.x - (s * n + gap * (n - 1))) * 0.5)
+		var card: Panel = c.card
+		card.position = Vector2(x0 + col * (s + gap), y)
+		card.size = Vector2(s, s + title_h)
+		(c.rect as TextureRect).position = Vector2(0, title_h)
+		(c.rect as TextureRect).size = Vector2(s, s)
+
+
+## Shows each ALIENS cell's current frame (regulars alternate with their firing
+## pose when the firing row is on).
+func _show_alien_frames() -> void:
+	for i in _alien_cells.size():
+		var c: Dictionary = _alien_cells[i]
+		var frames: Array = c.frames
+		var f := _anim_frame if enemy_frames == 2 and frames.size() > 1 else 0
+		(c.rect as TextureRect).texture = frames[f] if not frames.is_empty() else null
+
+
+## Selects slot `index` in the ALIENS grid and lists its variants.
+func select_alien_slot(index: int) -> void:
+	if index != _alien_selected:
+		_variant_page = 0
+	_alien_selected = clampi(index, 0, SLOT_ROLES.size() - 1)
+	for i in _alien_cells.size():
+		var style := _box(Color(1, 1, 1, 0.06))
+		if i == _alien_selected:
+			style.border_color = ACCENT
+			style.set_border_width_all(2)
+		(_alien_cells[i].card as Panel).add_theme_stylebox_override("panel", style)
+	var role := SLOT_ROLES[_alien_selected]
+	var size_px := 64 if _alien_selected < 5 else 128
+	var info := "%s · %d PX" % [ENEMY_SLOT_TITLES[_alien_selected].to_upper(), size_px]
+	if roster and roster.is_generated():
+		var changed := roster.variants.has(String(role))
+		info += "\nSHAPE SEED %d%s" % [roster.shape_seed(role), " (CHANGED)" if changed else ""]
+		if role == &"mini_boss":
+			var hit: Rect2i = _roster_image(roster, "alien/mini_boss").get_used_rect()
+			info += "\n%s · HITBOX Rect2(%d, %d, %d, %d)" % [AlienPlans.mini_kind(roster.alien_seed, roster.alien_opts()).to_upper(),
+				hit.position.x, hit.position.y, hit.size.x, hit.size.y]
+		if roster.family != &"":
+			info += "\nFAMILY %s" % String(PixelGenRegistry.PLANET_GROUPS.get(roster.family, roster.family)).to_upper()
+	elif roster:
+		var slots := roster.slots()
+		info += "\n%s" % (slots[_alien_selected][2] if _alien_selected < slots.size() else "EMPTY")
+	_alien_info.text = info
+	_refresh_variants()
+
+
+## The variants row: 8 choices for the selected slot (other shape seeds for a
+## generated roster, other designs of the pool for a library roster).
+func _refresh_variants() -> void:
+	if _variant_box == null or roster == null or mode != Mode.ALIENS:
+		return
+	for c in _variant_box.get_children():
+		c.queue_free()
+	var role := SLOT_ROLES[_alien_selected]
+	var big := _alien_selected >= 5
+	var cell := 56.0 if not big else 60.0
+	_variant_title.text = "VARIANTS · %s" % ENEMY_SLOT_TITLES[_alien_selected].to_upper()
+	if roster.is_generated():
+		var seeds := AlienPlans.variant_seeds(roster.alien_seed, role, roster.shape_seed(role), _variant_page)
+		for k in seeds.size():
+			var v := roster.duplicate(true) as PixelGenEnemyRoster
+			v.frames = 1
+			v.set_variant(role, seeds[k])
+			_add_variant(_roster_image(v, "alien/" + role), cell, k == 0, func() -> void: pick_alien_variant(seeds[k]))
+	elif not library.ids.is_empty():
+		var kind := &"regular" if _alien_selected < 5 else (&"elite" if _alien_selected < 9 else &"mini_boss")
+		var pool := library.ids_of(kind, PixelGenSpriteLibrary.ROLES[_alien_selected] if _alien_selected < 5 else &"")
+		var current: String = roster.slots()[_alien_selected][2]
+		var start := pool.find(current) + _variant_page * 7
+		for k in mini(8, pool.size()):
+			var id := pool[posmod(start + k, pool.size())]
+			_add_variant(_roster_image(roster, id), cell, id == current, func() -> void:
+				var step := posmod(pool.find(id) - pool.find(roster.slots()[_alien_selected][2]), pool.size())
+				if step != 0:
+					swap_enemy(_alien_selected, step))
+
+
+func _add_variant(img: Image, cell: float, current: bool, on_pick: Callable) -> void:
+	var b := Panel.new()
+	b.custom_minimum_size = Vector2(cell, cell)
+	var style := _box(Color(1, 1, 1, 0.06))
+	if current:
+		style.border_color = ACCENT
+		style.set_border_width_all(2)
+	b.add_theme_stylebox_override("panel", style)
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	b.tooltip_text = "Current" if current else "Use this one"
+	b.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			on_pick.call())
+	var rect := TextureRect.new()
+	rect.texture = ImageTexture.create_from_image(img)
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(rect)
+	_variant_box.add_child(b)
+
+
+## Gives the selected slot of a generated roster the shape from `seed_value`.
+func pick_alien_variant(seed_value: int) -> void:
+	if roster == null or not roster.is_generated():
+		return
+	roster.set_variant(SLOT_ROLES[_alien_selected], seed_value)
+	_variant_page = 0
+	refresh_enemies()
+
+
+## Puts slot `index` of a generated roster back to the roster seed's own shape.
+func reset_alien_slot(index: int) -> void:
+	if roster and roster.is_generated():
+		roster.variants.erase(String(SLOT_ROLES[index]))
+		refresh_enemies()
+
+
+## Opens the ALIENS tab with slot `index` selected.
+func open_aliens(index := 0) -> void:
+	set_mode(Mode.ALIENS)
+	select_alien_slot(index)
 
 
 # =============================================================================
@@ -1454,12 +1897,23 @@ func refresh_galaxy() -> void:
 		var result := await PixelGenExporter.galaxy_planets(_galaxy_baker, galaxy, count, size_px)
 		if _galaxy_dirty or result.is_empty():
 			continue
-		_galaxy_rosters = galaxy.enemy_rosters(library, result.params.size()) if not library.ids.is_empty() else []
+		_galaxy_rosters = _galaxy_rosters_for(result.params)
 		_show_galaxy(result.params)
 	_galaxy_running = false
 	if mode == Mode.GALAXY:
 		_status.text = ("%d PLANETS. CLICK A CARD TO SELECT IT, DOUBLE-CLICK TO OPEN IT." % _galaxy_params.size()) \
 			if not _galaxy_params.is_empty() else "THIS STYLE HAS NO PLANET TYPES."
+
+
+## Enemy rosters for the galaxy's planets, from the current enemy source.
+func _galaxy_rosters_for(list: Array[PixelGenParams]) -> Array[PixelGenEnemyRoster]:
+	if enemy_source == &"generated":
+		var made := galaxy.alien_rosters(list)
+		for r in made:
+			r.frames = enemy_frames
+			r.style = enemy_style
+		return made
+	return galaxy.enemy_rosters(library, list.size()) if not library.ids.is_empty() else []
 
 
 func _show_galaxy(list: Array[PixelGenParams]) -> void:
@@ -1491,10 +1945,11 @@ func _show_galaxy(list: Array[PixelGenParams]) -> void:
 			c.queue_free()
 		if i < _galaxy_rosters.size():
 			var r := _galaxy_rosters[i]
-			for id in r.regular:
-				if library.has(id):
+			for slot in r.slots():
+				var id: String = slot[2]
+				if slot[0] == &"regular" and _renderable(r, id):
 					var t := TextureRect.new()
-					t.texture = ImageTexture.create_from_image(r.render(recolor_gen, id))
+					t.texture = ImageTexture.create_from_image(_roster_image(r, id))
 					t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 					t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 					t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -1577,9 +2032,9 @@ func _select_galaxy_card(index: int) -> void:
 	if index < _galaxy_rosters.size():
 		var r := _galaxy_rosters[index]
 		for slot in r.slots():
-			if library.has(slot[2]):
+			if _renderable(r, slot[2]):
 				var t := TextureRect.new()
-				t.texture = ImageTexture.create_from_image(r.render(recolor_gen, slot[2]))
+				t.texture = ImageTexture.create_from_image(_roster_image(r, slot[2]))
 				t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 				t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 				t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -1594,8 +2049,8 @@ func open_galaxy_planet(index: int) -> void:
 		return
 	_index.text = str(int(_index.text) + index)
 	_open_params(_galaxy_params[index].duplicate(true))
-	if not library.ids.is_empty():
-		set_roster(galaxy.enemy_rosters(library, index + 1)[index])
+	if index < _galaxy_rosters.size():
+		set_roster(_galaxy_rosters[index].duplicate(true))
 	set_mode(Mode.PLANET)
 	_status.text = "PLANET %s OF THE GALAXY. EXPORT… WRITES IT AND ITS ENEMIES." % _index.text
 
@@ -1606,9 +2061,11 @@ func export_galaxy() -> Array[Dictionary]:
 		return []
 	var count: int = clampi(int(_galaxy_count.text), 1, 60)
 	_set_busy(true, "EXPORTING %d PLANETS…" % count)
-	var with_enemies := _with_enemies.button_pressed and not library.ids.is_empty()
+	var with_enemies := _with_enemies.button_pressed and _enemies_available()
+	var generated := enemy_source == &"generated"
 	var results := await PixelGenExporter.batch_galaxy(baker, galaxy, _make_asset(""), export_folder,
-		count, _name.text, int(_index.text), library if with_enemies else null)
+		count, _name.text, int(_index.text), library if with_enemies and not generated else null,
+		with_enemies and generated, enemy_frames, enemy_style)
 	var written := results.filter(func(r: Dictionary) -> bool: return not r.files.is_empty()).size()
 	_report("SAVED %d PLANETS%s + STYLE FILE." % [written, " WITH ENEMIES" if with_enemies else ""])
 	_set_busy(false)
@@ -1660,8 +2117,8 @@ func open_export() -> void:
 	_sheet_title.text = "EXPORT GALAXY (%d PLANETS)" % clampi(int(_galaxy_count.text), 1, 60) if galaxy_mode \
 		else "EXPORT %s" % gen.get_display_name().to_upper()
 	_batch_row.visible = not galaxy_mode
-	_with_enemies.disabled = library.ids.is_empty()
-	_sheet_status.text = "" if not library.ids.is_empty() else "No enemy designs: choose a folder under ENEMIES to export enemies too."
+	_with_enemies.disabled = not _enemies_available()
+	_sheet_status.text = "" if _enemies_available() else "No enemy designs: choose a folder in the ALIENS tab to export enemies too."
 	_update_folder_labels()
 	_sheet.visible = true
 
@@ -1677,9 +2134,9 @@ func _export_from_sheet() -> void:
 		await export_batch()
 	else:
 		var files := await export_current()
-		if not files.is_empty() and _with_enemies.button_pressed and not library.ids.is_empty():
+		if not files.is_empty() and _with_enemies.button_pressed and _enemies_available():
 			var efiles := export_enemies()
-			_report("SAVED %s + PRESET%s" % [files[0].get_file().to_upper(), " + ENEMIES" if efiles.size() == 4 else ""])
+			_report("SAVED %s + PRESET%s" % [files[0].get_file().to_upper(), " + ENEMIES" if efiles.size() >= 4 else ""])
 
 
 func _update_output_rows() -> void:
@@ -1914,6 +2371,9 @@ func _load_settings() -> void:
 		export_folder = _settings.get_value("export", "folder", export_folder)
 		palette_from_seed = _settings.get_value("planet", "palette_from_seed", palette_from_seed)
 		enemy_folder = _settings.get_value("enemies", "library", enemy_folder)
+		enemy_source = StringName(_settings.get_value("enemies", "source", enemy_source))
+		enemy_frames = int(_settings.get_value("enemies", "frames", enemy_frames))
+		enemy_style = StringName(_settings.get_value("enemies", "style", enemy_style))
 
 
 func _setting(key: String, default: Variant) -> Variant:
@@ -1928,6 +2388,9 @@ func _save_settings() -> void:
 	_settings.set_value("export", "name", _name.text)
 	_settings.set_value("planet", "palette_from_seed", palette_from_seed)
 	_settings.set_value("enemies", "library", enemy_folder)
+	_settings.set_value("enemies", "source", String(enemy_source))
+	_settings.set_value("enemies", "frames", enemy_frames)
+	_settings.set_value("enemies", "style", String(enemy_style))
 	_settings.save(settings_path)
 
 
@@ -1975,11 +2438,22 @@ func _selftest() -> void:
 	var results := await export_batch()
 	check.call(results.size() == 2 and Array(results[0].skipped) == [5003], "batch skips the tiny asteroid: %s" % [results.map(func(r): return r.seed)])
 
-	check.call(_mode_buttons.size() == 2 and roster != null, "PLANET and GALAXY modes are there")
+	check.call(_mode_buttons.size() == 3 and roster != null, "PLANET, GALAXY and ALIENS modes are there")
+	var source := enemy_source
+	set_enemy_source(&"generated")
+	# The part kit is local art: check it only when the build carries it.
+	if DirAccess.dir_exists_absolute(AlienKit.DEFAULT_DIR):
+		var kit: Dictionary = AlienKit.kit()
+		check.call(AlienKit.available() and roster.style == &"kit", "part kit loads in the build: %d parts" % int(kit.count))
+	var gfiles := roster.export(null, dir, "aliens_test")
+	check.call(gfiles.size() == 5 and Image.load_from_file(dir.path_join("aliens_test_elite_enemy.png")).get_size() == Vector2i(512, 128),
+		"generated enemies exported: %s" % [Array(gfiles).map(func(f): return f.get_file())])
 	if not ResourceLoader.list_directory(BUILT_IN_ENEMIES).is_empty():
+		set_enemy_source(&"library")
 		var designs := set_enemy_folder("")
 		var efiles := roster.export(recolor_gen, dir, "enemies_test")
 		check.call(designs > 0 and efiles.size() == 4, "built-in enemies in the build: %d designs, roster exported" % designs)
+	set_enemy_source(source)
 	check.call(_galaxy_styles.size() >= 4, "found %d galaxy styles in the build" % _galaxy_styles.size())
 	set_galaxy_style(_galaxy_styles[0].duplicate(true))
 	_galaxy_count.text = "3"

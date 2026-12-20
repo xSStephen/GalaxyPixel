@@ -1,0 +1,60 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_dbqvt"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_c0qc3"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/colliding_galaxies.gdshader" id="3_0v7bp"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/colliding_galaxies.gd" id="4_k1vxp"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_cdno3"]
+
+[sub_resource type="Resource" id="Resource_0ibg0"]
+script = ExtResource("1_dbqvt")
+layers = PackedStringArray("Galaxy")
+count = 7
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_bl4yk"]
+shader = ExtResource("3_0v7bp")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/separation = 0.12
+shader_parameter/curl = 4.5
+shader_parameter/tail_length = 0.38
+shader_parameter/tail_width = 0.28
+shader_parameter/imbalance = 0.8
+shader_parameter/knots = 0.5
+shader_parameter/drift = 0.06
+shader_parameter/colors = PackedColorArray(1, 0.98039216, 0.9411765, 1, 1, 0.9098039, 0.6901961, 1, 0.84705883, 0.65882355, 0.40784314, 1, 0.5411765, 0.41568628, 0.3529412, 1, 0.22745098, 0.17254902, 0.2509804, 1, 1, 0.41568628, 0.6901961, 1, 1, 1, 1, 1)
+shader_parameter/size = 5.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_a3lxv"]
+script = ExtResource("2_c0qc3")
+name = "Galaxy"
+material = SubResource("ShaderMaterial_bl4yk")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"curl": Vector2(3, 6),
+"imbalance": Vector2(0.65, 1),
+"knots": Vector2(0.3, 0.8),
+"rotation": Vector2(0, 6.28),
+"separation": Vector2(0.09, 0.15),
+"tail_length": Vector2(0.3, 0.45),
+"tail_width": Vector2(0.25, 0.45)
+}
+
+[resource]
+script = ExtResource("5_cdno3")
+id = &"planet.colliding_galaxies"
+display_name = "Colliding galaxies"
+group = &"phenomena"
+sort_order = 85
+layers = Array[ExtResource("2_c0qc3")]([SubResource("Resource_a3lxv")])
+color_bindings = Array[ExtResource("1_dbqvt")]([SubResource("Resource_0ibg0")])
+palette_recipe = ExtResource("4_k1vxp")
+allowed_extras = PackedStringArray()

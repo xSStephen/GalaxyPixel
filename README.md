@@ -6,7 +6,7 @@ A pixel-art planet generator Based on
 
 # Coding
 
-The app was made using Claude.
+The app was made using Claude Code.
 
 # Scope
 

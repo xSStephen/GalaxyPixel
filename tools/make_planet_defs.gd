@@ -1,5 +1,5 @@
 extends SceneTree
-## Builds the planet types that are made from code rather than by hand (batches 1 to 13):
+## Builds the planet types that are made from code rather than by hand (batches 1 to 14):
 ## Desert, Ocean and Toxic (layers of existing types with their own colours and
 ## settings) and the signature types Storm giant, Crystal world and Shattered
 ## planet (their own shaders). Writes addons/pixelgen/planets/defs/<name>.tres.
@@ -25,7 +25,8 @@ const GROUPS := {
 	&"artificial": ["city_world", "ruined_world", "orbital_ring_world", "mining_world", "terraforming_world", "chrome_world", "space_station", "habitat_cylinder", "jump_gate",
 		"asteroid_base", "dyson_sphere", "ringworld"],
 	&"phenomena": ["living_planet", "devoured_planet", "planet_collision", "wormhole", "rift", "quasar",
-		"supernova_remnant", "nebula", "dark_nebula", "ion_storm", "einstein_ring", "galaxy"],
+		"supernova_remnant", "nebula", "dark_nebula", "ion_storm", "einstein_ring", "galaxy", "ring_galaxy",
+		"colliding_galaxies"],
 }
 ## Made by hand (not by this script); only their order and group are set here.
 const HAND_MADE := ["terran_wet", "terran_dry", "islands", "no_atmosphere", "gas_giant_1", "gas_giant_2", "ice_world",
@@ -532,6 +533,20 @@ func _initialize() -> void:
 		Color("0c0610"), Color("ffe8d8"), Color("ffffff")])})
 	bok.seeded_ranges = {"rotation": Vector2(0.0, 6.28), "glow": Vector2(0.4, 0.8), "dust": Vector2(0.42, 0.58)}
 	_save("dark_nebula", "Dark nebula", [bok], [_bind(["Nebula"], 6)], 1.0, PackedStringArray())
+
+	var ring_gal := _layer("Galaxy", "ring_galaxy", {"colors": PackedColorArray([Color("fff4d8"), Color("e8b860"), Color("e8f4ff"),
+		Color("6ab0ff"), Color("3a5aa8"), Color("1c2450"), Color("ffffff")])})
+	ring_gal.seeded_ranges = {"rotation": Vector2(0.0, 6.28), "tilt": Vector2(1.3, 2.2), "ring_radius": Vector2(0.3, 0.4),
+		"ring_width": Vector2(0.04, 0.08), "core_radius": Vector2(0.06, 0.11), "offset": Vector2(0.0, 0.06),
+		"spokes": Vector2(0.0, 7.99), "clusters": Vector2(0.3, 0.7)}
+	_save("ring_galaxy", "Ring galaxy", [ring_gal], [_bind(["Galaxy"], 7)], 1.0, PackedStringArray())
+
+	var merger := _layer("Galaxy", "colliding_galaxies", {"colors": PackedColorArray([Color("fffaf0"), Color("ffe8b0"),
+		Color("d8a868"), Color("8a6a5a"), Color("3a2c40"), Color("ff6ab0"), Color("ffffff")])})
+	merger.seeded_ranges = {"rotation": Vector2(0.0, 6.28), "separation": Vector2(0.09, 0.15), "curl": Vector2(3.0, 6.0),
+		"tail_length": Vector2(0.3, 0.45), "tail_width": Vector2(0.25, 0.45), "imbalance": Vector2(0.65, 1.0),
+		"knots": Vector2(0.3, 0.8)}
+	_save("colliding_galaxies", "Colliding galaxies", [merger], [_bind(["Galaxy"], 7)], 1.0, PackedStringArray())
 
 	_place_hand_made()
 	quit()

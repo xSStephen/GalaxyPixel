@@ -216,6 +216,27 @@ static func galaxy_planets(baker: PixelGenFrameBaker, style: PixelGenGalaxyStyle
 	return {"params": all_params, "skipped": all_skipped}
 
 
+## Writes "mini_bosses.png" (one 128 px frame per roster) and
+## "mini_boss_hitboxes.txt" (a GDScript array of Rect2, ready for
+## MINI_BOSS_HITBOX_FRAMES) into `dir`. Returns the paths written.
+static func write_mini_boss_atlas(rosters: Array, dir: String) -> PackedStringArray:
+	var written := PackedStringArray()
+	var atlas := PixelGenGalaxyStyle.mini_boss_atlas(rosters)
+	var png := dir.path_join("mini_bosses.png")
+	if (atlas.image as Image).save_png(png) == OK:
+		written.append(png)
+	var txt := dir.path_join("mini_boss_hitboxes.txt")
+	var f := FileAccess.open(txt, FileAccess.WRITE)
+	if f:
+		f.store_line("const MINI_BOSS_HITBOX_FRAMES: Array[Rect2] = [")
+		for r: Rect2i in atlas.hitboxes:
+			f.store_line("\tRect2(%d, %d, %d, %d)," % [r.position.x, r.position.y, r.size.x, r.size.y])
+		f.store_line("]")
+		f.close()
+		written.append(txt)
+	return written
+
+
 ## Makes planets 1..`count` of a galaxy into `dir` (planets as galaxy_planets()).
 ## `name_pattern` may use {n} (counting from `first_index`), {seed} and {type}.
 ## The style is saved next to them as "<name>.galaxy.tres" so the galaxy can be
@@ -223,9 +244,14 @@ static func galaxy_planets(baker: PixelGenFrameBaker, style: PixelGenGalaxyStyle
 ## With a sprite `library`, each planet's enemies are written too (see
 ## PixelGenEnemyRoster.export), named after the planet: "<name>_regular_enemy.png" etc.
 ## Their paths are in each entry's "enemy_files".
+## With `aliens`, procedural enemies are written instead (no library needed;
+## see PixelGenGalaxyStyle.alien_rosters), plus the galaxy's mini-boss atlas
+## "mini_bosses.png" and "mini_boss_hitboxes.txt" (one Rect2 per frame, as in
+## Arkerion's mini_boss.gd). `frames` = 2 adds the firing row to regular sheets.
+## `alien_style`: &"kit" (assembled from the part kit, when there is one) or &"painted".
 static func batch_galaxy(baker: PixelGenFrameBaker, style: PixelGenGalaxyStyle, template: PixelGenAsset,
 		dir: String, count: int, name_pattern := "planet_{n}", first_index := 1,
-		library: PixelGenSpriteLibrary = null) -> Array[Dictionary]:
+		library: PixelGenSpriteLibrary = null, aliens := false, frames := 1, alien_style := &"kit") -> Array[Dictionary]:
 	var results: Array[Dictionary] = []
 	var size_px := template.params.size_px if template.params else 100
 	var planets := await galaxy_planets(baker, style, count, size_px)
@@ -249,7 +275,14 @@ static func batch_galaxy(baker: PixelGenFrameBaker, style: PixelGenGalaxyStyle, 
 		else:
 			entry.files = save(asset, result, dir)
 		results.append(entry)
-	if library and not library.ids.is_empty():
+	if aliens:
+		var made := style.alien_rosters(planets.params.slice(0, results.size()))
+		for i in results.size():
+			made[i].frames = frames
+			made[i].style = alien_style
+			results[i]["enemy_files"] = made[i].export(null, dir, results[i].name)
+		write_mini_boss_atlas(made, dir)
+	elif library and not library.ids.is_empty():
 		var recolor := PixelGenRecolor.new(library)
 		var rosters := style.enemy_rosters(library, results.size())
 		for i in results.size():

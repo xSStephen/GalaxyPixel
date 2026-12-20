@@ -9,6 +9,8 @@ extends Resource
 ## Planet i is fully determined by (galaxy_seed, i) and the style's settings.
 ## Never change these defaults: saved styles leave default values out.
 
+const PixelGenAlienPlans_ := preload("res://addons/pixelgen/enemies/alien_plans.gd")
+
 @export var display_name := "New galaxy"
 @export var galaxy_seed: int = 1
 ## Generator id -> weight. 0 or missing = never; 2 = twice as often as 1.
@@ -65,6 +67,51 @@ func enemy_rosters(library: PixelGenSpriteLibrary, count: int) -> Array[PixelGen
 		r.unify = enemy_unify
 		out.append(r)
 	return out
+
+
+## Procedural enemy rosters for the given planets (planet_params() results, in
+## order): one galaxy look shared by every planet (metal, accents, trim), shapes
+## following each planet's group (PixelGenAlienPlans.FAMILIES), and accents in
+## each planet's own palette colour. Mini-boss kinds are spread out: a planet
+## whose own kind is already the most used gets the least used one instead.
+## Same galaxy seed, same rosters.
+func alien_rosters(planets: Array) -> Array[PixelGenEnemyRoster]:
+	var out: Array[PixelGenEnemyRoster] = []
+	var kinds := PixelGenAlienPlans_.MINI_BOSSES
+	var used := {}
+	for k in kinds:
+		used[k] = 0
+	for i in planets.size():
+		var p: PixelGenParams = planets[i]
+		var s := PixelGenSeedStream.new(galaxy_seed).derive("planet/%d/aliens" % i)
+		var gen := PixelGenRegistry.find(p.generator_id) if p else null
+		var family: StringName = gen.get_group() if gen else &""
+		var fallback := fposmod(color.h + s.derive("hue").range_f(-hue_spread, hue_spread), 1.0)
+		var hue := PixelGenEnemyRoster.palette_hue(p.colors, fallback) if p and not p.colors.is_empty() else fallback
+		var r := PixelGenEnemyRoster.generated(s.derive("seed").next_u32(), hue, family, galaxy_seed)
+		var own := PixelGenAlienPlans_.mini_kind(r.alien_seed, r.alien_opts())
+		var least: int = used.values().min()
+		if used[own] > least:
+			for k in kinds:
+				if used[k] == least:
+					r.mini_kind = k
+					break
+		used[r.mini_kind if not r.mini_kind.is_empty() else own] += 1
+		out.append(r)
+	return out
+
+
+## Arkerion's mini-boss atlas for a galaxy: one 128 px frame per roster, side
+## by side (like "mini_bosses.png"), and each frame's hitbox (opaque bounds).
+static func mini_boss_atlas(rosters: Array) -> Dictionary:
+	var img := Image.create_empty(maxi(1, rosters.size()) * 128, 128, false, Image.FORMAT_RGBA8)
+	var rects: Array[Rect2i] = []
+	for i in rosters.size():
+		var sheets: Dictionary = (rosters[i] as PixelGenEnemyRoster).sheets(null)
+		var mini: Image = sheets.mini_boss
+		img.blit_rect(mini, Rect2i(0, 0, 128, 128), Vector2i(i * 128, 0))
+		rects.append(mini.get_used_rect())
+	return {"image": img, "hitboxes": rects}
 
 
 ## A file name for this style, e.g. "galaxy_a_debris.galaxy.tres".
