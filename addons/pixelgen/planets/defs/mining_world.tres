@@ -1,0 +1,57 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_bx6vi"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_th1ae"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/mining_world.gdshader" id="3_neomf"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/mining_world.gd" id="4_4xcac"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_rosjf"]
+
+[sub_resource type="Resource" id="Resource_5mqol"]
+script = ExtResource("1_bx6vi")
+layers = PackedStringArray("Mine")
+count = 7
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_mm8g2"]
+shader = ExtResource("3_neomf")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.2
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/dither_size = 2.0
+shader_parameter/should_dither = true
+shader_parameter/light_border_1 = 0.45
+shader_parameter/light_border_2 = 0.62
+shader_parameter/pits = 0.5
+shader_parameter/terraces = 5.0
+shader_parameter/ore = 0.03
+shader_parameter/lights = 0.6
+shader_parameter/colors = PackedColorArray(0.7058824, 0.6039216, 0.47843137, 1, 0.47843137, 0.39215687, 0.3137255, 1, 0.24313726, 0.19607843, 0.1882353, 1, 0.84705883, 0.78431374, 0.65882355, 1, 0.9098039, 0.6901961, 0.1882353, 1, 1, 0.72156864, 0.2901961, 1, 0.41568628, 0.8156863, 0.78431374, 1)
+shader_parameter/size = 4.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_asgfh"]
+script = ExtResource("2_th1ae")
+name = "Mine"
+material = SubResource("ShaderMaterial_mm8g2")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"ore": Vector2(0.015, 0.04),
+"pits": Vector2(0.35, 0.65),
+"terraces": Vector2(3, 6.99)
+}
+
+[resource]
+script = ExtResource("5_rosjf")
+id = &"planet.mining_world"
+display_name = "Mining world"
+group = &"artificial"
+sort_order = 63
+layers = Array[ExtResource("2_th1ae")]([SubResource("Resource_asgfh")])
+color_bindings = Array[ExtResource("1_bx6vi")]([SubResource("Resource_5mqol")])
+palette_recipe = ExtResource("4_4xcac")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

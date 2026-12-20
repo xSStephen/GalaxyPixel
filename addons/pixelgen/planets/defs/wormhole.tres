@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_5n3rm"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_gnga7"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/wormhole.gdshader" id="3_m6s5l"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/wormhole.gd" id="4_oe6rw"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_o474v"]
+
+[sub_resource type="Resource" id="Resource_dms7h"]
+script = ExtResource("1_5n3rm")
+layers = PackedStringArray("Wormhole")
+count = 6
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_tujjy"]
+shader = ExtResource("3_m6s5l")
+shader_parameter/pixels = 150.0
+shader_parameter/rotation = 0.0
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/planet_scale = 1.5
+shader_parameter/throat = 0.22
+shader_parameter/arms = 3.0
+shader_parameter/twist = 4.0
+shader_parameter/flatten = 0.75
+shader_parameter/spin = 1.0
+shader_parameter/colors = PackedColorArray(0.039215688, 0.023529412, 0.078431375, 1, 1, 1, 1, 1, 0.9098039, 0.8627451, 1, 1, 0.6039216, 0.41568628, 0.8784314, 1, 0.2901961, 0.16470589, 0.5411765, 1, 0.95686275, 0.91764706, 1, 1)
+shader_parameter/size = 6.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_aa6q0"]
+script = ExtResource("2_gnga7")
+name = "Wormhole"
+material = SubResource("ShaderMaterial_tujjy")
+scale = 1.5
+uses_light = false
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"arms": Vector2(2, 4.99),
+"flatten": Vector2(0.55, 0.9),
+"throat": Vector2(0.18, 0.3),
+"twist": Vector2(2.5, 6)
+}
+
+[resource]
+script = ExtResource("5_o474v")
+id = &"planet.wormhole"
+display_name = "Wormhole"
+group = &"phenomena"
+sort_order = 75
+layers = Array[ExtResource("2_gnga7")]([SubResource("Resource_aa6q0")])
+canvas_scale = 1.5
+color_bindings = Array[ExtResource("1_5n3rm")]([SubResource("Resource_dms7h")])
+palette_recipe = ExtResource("4_oe6rw")
+allowed_extras = PackedStringArray()

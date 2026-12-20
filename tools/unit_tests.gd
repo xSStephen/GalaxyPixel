@@ -14,6 +14,8 @@ func _initialize() -> void:
 	_params_round_trip()
 	_sheet_layouts()
 	_galaxy_styles()
+	_planet_extras()
+	_planet_groups()
 	_enemy_recolor()
 	_enemy_rosters()
 	print("unit_tests: %s (%d failures)" % ["PASS" if _fails == 0 else "FAIL", _fails])
@@ -132,8 +134,8 @@ func _sheet_layouts() -> void:
 func _galaxy_styles() -> void:
 	PixelGenRegistry.find(&"planet.star") # names created in an unusual order must not matter
 	var golden := {
-		"Galaxy A: Debris": ["no_atmosphere", "no_atmosphere", "no_atmosphere", "no_atmosphere", "lava_world", "no_atmosphere", "asteroid", "asteroid", "gas_giant_1", "lava_world"],
-		"Galaxy B: Storms": ["gas_giant_1", "gas_giant_2", "terran_wet", "islands", "islands", "gas_giant_1", "terran_wet", "gas_giant_2", "gas_giant_2", "terran_wet"],
+		"Galaxy A: Debris": ["no_atmosphere", "no_atmosphere", "dust_world", "gas_giant_1", "crystal_world", "no_atmosphere", "asteroid", "asteroid", "comet", "crystal_world"],
+		"Galaxy B: Storms": ["gas_giant_1", "hot_jupiter", "storm_giant", "pastel_giant", "ocean", "glowing_sea", "storm_giant", "ice_giant", "hot_jupiter", "ring_giant"],
 	}
 	var styles := PixelGenRegistry.galaxy_styles()
 	_check(styles.size() >= 4, "built-in galaxy styles found (%d)" % styles.size())
@@ -152,6 +154,16 @@ func _galaxy_styles() -> void:
 	var only := PixelGenGalaxyStyle.new()
 	only.planet_types = {"planet.lava_world": 1.0, "planet.ice_world": 0.0}
 	_check(range(30).all(func(i): return only.planet_params(i).generator_id == &"planet.lava_world"), "weight 0 is never picked")
+	# Extras: chance 0 never, chance 1 always; the rest of the planet stays the same.
+	only.rings_chance = 1.0
+	var ringed := only.planet_params(4)
+	only.rings_chance = 0.0
+	var plain := only.planet_params(4)
+	_check(Array(ringed.extras) == ["rings"] and plain.extras.is_empty() and ringed.random_seed == plain.random_seed \
+		and ringed.colors == plain.colors, "rings_chance adds rings and changes nothing else")
+	var b_planets := styles[1].planet_params
+	var halos := range(40).filter(func(i): return b_planets.call(i).extras.has("halo")).size()
+	_check(halos > 10 and halos < 30, "Galaxy B gives about half its planets a halo (%d of 40)" % halos)
 	# Tint 0 keeps the colours; tint 1 puts the palette on the galaxy hue.
 	var lava := PixelGenRegistry.find(&"planet.lava_world").default_colors()
 	_check(PixelGenGalaxyStyle.themed_palette(lava, 0.6, 0.0) == lava, "tint 0 keeps the colours")
@@ -211,7 +223,7 @@ func _enemy_recolor() -> void:
 
 	var gen := PixelGenRecolor.new(lib)
 	PixelGenRegistry.register(gen)
-	_check(PixelGenRegistry.find(&"enemy.recolor") == gen and PixelGenRegistry.of_category(&"planet").size() == 12, "registry: enemy generator registered, planets unchanged")
+	_check(PixelGenRegistry.find(&"enemy.recolor") == gen and PixelGenRegistry.of_category(&"planet").size() == 84, "registry: enemy generator registered, planets unchanged")
 	var src := lib.image("elite/testa/1")
 	_check(gen.render_image(gen.params_for("elite/testa/1", lib.accent_hue("elite/testa/1"))).get_data() == src.get_data(), "neutral recolour is an identical copy")
 	var red := gen.render_image(gen.params_for("elite/testa/1", 0.0))
@@ -307,3 +319,69 @@ func _enemy_rosters() -> void:
 	_check(styles[0].enemy_rosters(lib, 3)[2].elite == rosters[2].elite, "galaxy rosters are the same every time")
 	var natural: PixelGenGalaxyStyle = styles[3]
 	_check(natural.enemy_rosters(lib, 1)[0].recolor == false, "Natural style keeps enemy colours")
+
+
+## Halo and rings work on any planet: bigger frame, extra layers, palette unchanged.
+func _planet_extras() -> void:
+	var gen := PixelGenRegistry.find(&"planet.terran_wet") as PixelGenShaderPlanet
+	var p := gen.make_params(77)
+	var plain_frame := gen.frame_size(p)
+	p.extras = PackedStringArray(["halo"])
+	_check(gen.frame_size(p) == Vector2i(130, 130) and plain_frame == Vector2i(100, 100), "halo makes the frame 1.3x")
+	p.extras = PackedStringArray(["halo", "rings"])
+	var drawn := gen.def_for(p)
+	_check(gen.frame_size(p) == Vector2i(300, 300) and drawn.get_layer("Rings") != null and drawn.get_layer("Halo") != null, "rings make the frame 3x, both layers drawn")
+	_check(gen.def_for(p) == drawn and gen.def.layers.size() == 2, "variants are cached; the type itself is untouched")
+	p.extras = PackedStringArray(["moons"])
+	_check(gen.frame_size(p) == Vector2i(240, 240) and gen.def_for(p).get_layer("Moons") != null, "moons make the frame 2.4x")
+	p.extras = PackedStringArray(["moons", "rings", "halo"])
+	_check(gen.frame_size(p) == Vector2i(300, 300) and gen.def_for(p).layers.size() == 5, "three extras: frame 3x, five layers")
+	p.extras = PackedStringArray(["aurora"])
+	_check(gen.frame_size(p) == Vector2i(100, 100) and gen.def_for(p).get_layer("Aurora") != null, "aurora keeps the frame size")
+	p.extras = PackedStringArray(["shield"])
+	_check(gen.frame_size(p) == Vector2i(125, 125) and gen.def_for(p).get_layer("Shield") != null, "shield makes the frame 1.25x")
+	p.extras = PackedStringArray(["halo", "rings"])
+	var node := gen.create_node(p)
+	p.extras = PackedStringArray()
+	gen.apply(node, p)
+	_check((node as PixelGenPlanetNode).get_layer_rect("Rings") == null, "switching extras off rebuilds the node")
+	node.free()
+	var gg2 := PixelGenRegistry.find(&"planet.gas_giant_2") as PixelGenShaderPlanet
+	_check(not gg2.supports_extra(&"rings") and gg2.supports_extra(&"halo"), "a type with its own ring gets no extra rings")
+	var comet := PixelGenRegistry.find(&"planet.comet") as PixelGenShaderPlanet
+	var cp := comet.make_params(3)
+	cp.extras = PackedStringArray(["halo", "rings", "moons"])
+	_check(comet.def_for(cp) == comet.def and not (PixelGenRegistry.find(&"planet.galaxy") as PixelGenShaderPlanet).supports_extra(&"moons"),
+		"comets and galaxies take no extras")
+	var copy := gen.make_params(77)
+	copy.extras = PackedStringArray(["rings"])
+	_check(gen.random_colors(PixelGenSeedStream.new(1)).size() == gen.default_colors().size(), "extras take no palette slots")
+	for id in [&"planet.desert", &"planet.ocean", &"planet.toxic", &"planet.storm_giant", &"planet.crystal_world", &"planet.shattered_planet",
+			&"planet.ash_world", &"planet.ice_giant", &"planet.eyeball_world", &"planet.living_planet", &"planet.comet",
+			&"planet.jungle_world", &"planet.hot_jupiter", &"planet.city_world", &"planet.binary_planets", &"planet.pulsar", &"planet.nebula",
+			&"planet.swamp_world", &"planet.red_dwarf", &"planet.asteroid_belt", &"planet.wormhole", &"planet.dyson_sphere",
+			&"planet.tundra", &"planet.reef_world", &"planet.volcanic_world", &"planet.chrome_world", &"planet.ringworld", &"planet.devoured_planet",
+			&"planet.savanna", &"planet.ice_moon", &"planet.brown_dwarf", &"planet.binary_star", &"planet.space_station", &"planet.supernova_remnant",
+			&"planet.autumn_world", &"planet.blue_giant", &"planet.rogue_planet", &"planet.asteroid_base", &"planet.quasar",
+			&"planet.alien_flora", &"planet.fungal_world", &"planet.white_dwarf", &"planet.mining_world", &"planet.rift", &"planet.ion_storm",
+			&"planet.dust_world", &"planet.evaporating_giant", &"planet.rubble_pile", &"planet.pulsating_star", &"planet.terraforming_world",
+			&"planet.iron_world", &"planet.hurricane_world", &"planet.ring_giant", &"planet.wolf_rayet", &"planet.jump_gate", &"planet.planet_collision",
+			&"planet.red_giant", &"planet.canyon_world", &"planet.contact_binary", &"planet.orbital_ring_world", &"planet.einstein_ring",
+			&"planet.ruined_world", &"planet.glowing_sea", &"planet.salt_flats", &"planet.magnetar", &"planet.black_hole_binary",
+			&"planet.pastel_giant", &"planet.iceberg_sea", &"planet.obsidian_world", &"planet.protostar", &"planet.habitat_cylinder", &"planet.dark_nebula"]:
+		var g := PixelGenRegistry.find(id)
+		_check(g != null and g.random_colors(PixelGenSeedStream.new(5)).size() == g.default_colors().size(),
+			"%s: recipe fills the whole palette" % id)
+
+
+## Every planet type is in one of the groups, and the groups list them in order.
+func _planet_groups() -> void:
+	var grouped := PixelGenRegistry.grouped(&"planet")
+	var ids := grouped.map(func(e): return e[0])
+	_check(ids == PixelGenRegistry.PLANET_GROUPS.keys(), "all %d groups used, in order: %s" % [ids.size(), ids])
+	var flat := []
+	for e in grouped:
+		flat.append_array(e[2])
+	_check(flat == PixelGenRegistry.of_category(&"planet"), "grouped list keeps the type order (%d types)" % flat.size())
+	_check(PixelGenRegistry.find(&"planet.storm_giant").get_group() == &"giants" and PixelGenRegistry.find(&"planet.star").get_group() == &"stars",
+		"storm giant is a giant, star is a star")

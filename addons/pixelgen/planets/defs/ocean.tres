@@ -1,0 +1,107 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_s00mo"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_1p7oy"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/planet_under.gdshader" id="3_ur88k"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/landmass.gdshader" id="4_jahrb"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/clouds.gdshader" id="5_odiqo"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/ocean.gd" id="6_hikjq"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="7_p2rso"]
+
+[sub_resource type="Resource" id="Resource_b167v"]
+script = ExtResource("1_s00mo")
+layers = PackedStringArray("Water")
+count = 3
+
+[sub_resource type="Resource" id="Resource_tvmvp"]
+script = ExtResource("1_s00mo")
+layers = PackedStringArray("Land")
+count = 4
+
+[sub_resource type="Resource" id="Resource_xpi7k"]
+script = ExtResource("1_s00mo")
+layers = PackedStringArray("Cloud")
+count = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_4dkjc"]
+shader = ExtResource("3_ur88k")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 0.1
+shader_parameter/dither_size = 2.0
+shader_parameter/light_border_1 = 0.4
+shader_parameter/light_border_2 = 0.6
+shader_parameter/colors = PackedColorArray(0.50600004, 0.54842514, 0.92, 1, 0.2804423, 0.2635, 0.62, 1, 0.14024529, 0.096, 0.32, 1)
+shader_parameter/size = 5.228
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 10.0
+shader_parameter/time = 0.0
+shader_parameter/should_dither = true
+
+[sub_resource type="Resource" id="Resource_1soeb"]
+script = ExtResource("2_1p7oy")
+name = "Water"
+material = SubResource("ShaderMaterial_4dkjc")
+uses_dither = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_2k882"]
+shader = ExtResource("4_jahrb")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.2
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 0.2
+shader_parameter/dither_size = 2.0
+shader_parameter/light_border_1 = 0.32
+shader_parameter/light_border_2 = 0.534
+shader_parameter/land_cutoff = 0.633
+shader_parameter/colors = PackedColorArray(0.7111122, 0.9, 0.45, 1, 0.46416336, 0.6933333, 0.32355553, 1, 0.26059774, 0.48666668, 0.21088889, 1, 0.111999996, 0.28, 0.11531806, 1)
+shader_parameter/size = 4.292
+shader_parameter/OCTAVES = 6
+shader_parameter/seed = 7.947
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_c0gi0"]
+script = ExtResource("2_1p7oy")
+name = "Land"
+material = SubResource("ShaderMaterial_2k882")
+seeded_ranges = {
+"land_cutoff": Vector2(0.67, 0.73)
+}
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_xfutf"]
+shader = ExtResource("5_odiqo")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/cloud_cover = 0.415
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 0.47
+shader_parameter/stretch = 2.0
+shader_parameter/cloud_curve = 1.3
+shader_parameter/light_border_1 = 0.52
+shader_parameter/light_border_2 = 0.62
+shader_parameter/colors = PackedColorArray(0.94854295, 0.9408, 0.98, 1, 0.7071638, 0.68513334, 0.7966667, 1, 0.4952088, 0.46613333, 0.61333334, 1, 0.31267795, 0.28379998, 0.43, 1)
+shader_parameter/size = 7.745
+shader_parameter/OCTAVES = 2
+shader_parameter/seed = 5.939
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_45pm1"]
+script = ExtResource("2_1p7oy")
+name = "Cloud"
+material = SubResource("ShaderMaterial_xfutf")
+live_time_scale = 0.01
+seeded_ranges = {
+"cloud_cover": Vector2(0.47, 0.58)
+}
+
+[resource]
+script = ExtResource("7_p2rso")
+id = &"planet.ocean"
+display_name = "Ocean"
+group = &"worlds"
+sort_order = 12
+layers = Array[ExtResource("2_1p7oy")]([SubResource("Resource_1soeb"), SubResource("Resource_c0gi0"), SubResource("Resource_45pm1")])
+color_bindings = Array[ExtResource("1_s00mo")]([SubResource("Resource_b167v"), SubResource("Resource_tvmvp"), SubResource("Resource_xpi7k")])
+palette_recipe = ExtResource("6_hikjq")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

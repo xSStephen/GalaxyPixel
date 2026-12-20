@@ -7,6 +7,35 @@ extends RefCounted
 const PLANET_DEFS_DIR := "res://addons/pixelgen/planets/defs"
 const GALAXY_STYLES_DIR := "res://addons/pixelgen/galaxy/styles"
 
+## Planet groups in display order: group id -> name shown in pickers.
+const PLANET_GROUPS := {
+	&"worlds": "Worlds",
+	&"barren": "Barren",
+	&"giants": "Giants",
+	&"small_bodies": "Small bodies",
+	&"stars": "Stars",
+	&"artificial": "Artificial",
+	&"phenomena": "Phenomena",
+}
+
+
+## Generators of `category` sorted into PLANET_GROUPS: [[group id, name, generators], ...].
+## Generators with an unknown group come last, under "Other".
+static func grouped(category: StringName) -> Array:
+	var out := []
+	var placed := {}
+	for g_id in PLANET_GROUPS:
+		var members := of_category(category).filter(func(g: PixelGenerator) -> bool: return g.get_group() == g_id)
+		if not members.is_empty():
+			out.append([g_id, PLANET_GROUPS[g_id], members])
+			for m in members:
+				placed[m] = true
+	var rest := of_category(category).filter(func(g: PixelGenerator) -> bool: return not placed.has(g))
+	if not rest.is_empty():
+		out.append([&"other", "Other", rest])
+	return out
+
+
 static var _generators: Array[PixelGenerator] = []
 
 

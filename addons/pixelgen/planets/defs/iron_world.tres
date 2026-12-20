@@ -1,0 +1,68 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_ytsou"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_ul63s"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/no_atmosphere.gdshader" id="3_aseql"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/craters.gdshader" id="4_1akaj"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/iron_world.gd" id="5_c5478"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="6_nqt5g"]
+
+[sub_resource type="Resource" id="Resource_8eypt"]
+script = ExtResource("1_ytsou")
+layers = PackedStringArray("Ground")
+count = 3
+
+[sub_resource type="Resource" id="Resource_682ne"]
+script = ExtResource("1_ytsou")
+layers = PackedStringArray("Craters")
+count = 2
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_533l5"]
+shader = ExtResource("3_aseql")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.25, 0.25)
+shader_parameter/time_speed = 0.4
+shader_parameter/dither_size = 2.0
+shader_parameter/light_border_1 = 0.615
+shader_parameter/light_border_2 = 0.729
+shader_parameter/colors = PackedColorArray(0.72, 0.55324423, 0.324, 1, 0.48, 0.30688304, 0.19199999, 1, 0.28, 0.18743053, 0.126, 1)
+shader_parameter/size = 8.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.012
+shader_parameter/time = 0.0
+shader_parameter/should_dither = true
+
+[sub_resource type="Resource" id="Resource_e23cn"]
+script = ExtResource("2_ul63s")
+name = "Ground"
+material = SubResource("ShaderMaterial_533l5")
+uses_dither = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_d1rum"]
+shader = ExtResource("4_1akaj")
+shader_parameter/pixels = 87.419
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.25, 0.25)
+shader_parameter/time_speed = 0.001
+shader_parameter/light_border = 0.465
+shader_parameter/colors = PackedColorArray(0.5456, 0.55677164, 0.62, 1, 0.30600002, 0.31410843, 0.36, 1)
+shader_parameter/size = 5.0
+shader_parameter/seed = 4.517
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_t03ml"]
+script = ExtResource("2_ul63s")
+name = "Craters"
+material = SubResource("ShaderMaterial_d1rum")
+
+[resource]
+script = ExtResource("6_nqt5g")
+id = &"planet.iron_world"
+display_name = "Iron world"
+group = &"barren"
+sort_order = 19
+layers = Array[ExtResource("2_ul63s")]([SubResource("Resource_e23cn"), SubResource("Resource_t03ml")])
+color_bindings = Array[ExtResource("1_ytsou")]([SubResource("Resource_8eypt"), SubResource("Resource_682ne")])
+palette_recipe = ExtResource("5_c5478")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

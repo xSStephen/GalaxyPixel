@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_eyoss"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_vglj3"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/quasar.gdshader" id="3_i3vtg"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/quasar.gd" id="4_dopqs"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_bl5dd"]
+
+[sub_resource type="Resource" id="Resource_ddkge"]
+script = ExtResource("1_eyoss")
+layers = PackedStringArray("Quasar")
+count = 7
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_a7yxb"]
+shader = ExtResource("3_i3vtg")
+shader_parameter/pixels = 250.0
+shader_parameter/rotation = 0.5
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/planet_scale = 2.5
+shader_parameter/flatten = 0.28
+shader_parameter/core = 0.09
+shader_parameter/jet_length = 1.1
+shader_parameter/jet_width = 0.035
+shader_parameter/knots = 4.0
+shader_parameter/colors = PackedColorArray(1, 1, 1, 1, 0.84705883, 0.9254902, 1, 1, 1, 0.95686275, 0.8156863, 1, 1, 0.6901961, 0.2509804, 1, 0.6901961, 0.2901961, 0.22745098, 1, 0.7490196, 0.9098039, 1, 1, 0.2901961, 0.47843137, 0.84705883, 1)
+shader_parameter/size = 6.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_dm06c"]
+script = ExtResource("2_vglj3")
+name = "Quasar"
+material = SubResource("ShaderMaterial_a7yxb")
+scale = 2.5
+uses_light = false
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"flatten": Vector2(0.2, 0.36),
+"jet_length": Vector2(0.9, 1.15),
+"knots": Vector2(3, 6.99),
+"rotation": Vector2(0.2, 1)
+}
+
+[resource]
+script = ExtResource("5_bl5dd")
+id = &"planet.quasar"
+display_name = "Quasar"
+group = &"phenomena"
+sort_order = 77
+layers = Array[ExtResource("2_vglj3")]([SubResource("Resource_dm06c")])
+canvas_scale = 2.5
+color_bindings = Array[ExtResource("1_eyoss")]([SubResource("Resource_ddkge")])
+palette_recipe = ExtResource("4_dopqs")
+allowed_extras = PackedStringArray()

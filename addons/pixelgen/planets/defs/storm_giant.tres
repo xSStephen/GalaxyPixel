@@ -1,0 +1,63 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_dp052"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_xqcou"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/storm_giant.gdshader" id="3_8polb"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/storm_giant.gd" id="4_uu5y8"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_sl5qk"]
+
+[sub_resource type="Resource" id="Resource_kdew8"]
+script = ExtResource("1_dp052")
+layers = PackedStringArray("Storm")
+count = 7
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_hqpwy"]
+shader = ExtResource("3_8polb")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/dither_size = 2.0
+shader_parameter/should_dither = true
+shader_parameter/light_border_1 = 0.42
+shader_parameter/light_border_2 = 0.62
+shader_parameter/bands = 11.0
+shader_parameter/turbulence = 1.2
+shader_parameter/eye_x = 0.42
+shader_parameter/eye_y = 0.62
+shader_parameter/eye_size = 0.2
+shader_parameter/eye_swirl = 6.0
+shader_parameter/lightning = 0.5
+shader_parameter/colors = PackedColorArray(0.9607843, 0.8901961, 0.7647059, 1, 0.8901961, 0.7058824, 0.5137255, 1, 0.76862746, 0.5019608, 0.3529412, 1, 0.5411765, 0.3019608, 0.25882354, 1, 0.3019608, 0.16470589, 0.22745098, 1, 0.16470589, 0.08235294, 0.1882353, 1, 0.9098039, 0.95686275, 1, 1)
+shader_parameter/size = 6.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_wmqro"]
+script = ExtResource("2_xqcou")
+name = "Storm"
+material = SubResource("ShaderMaterial_hqpwy")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"bands": Vector2(8, 15),
+"eye_size": Vector2(0.15, 0.26),
+"eye_swirl": Vector2(3, 8),
+"eye_x": Vector2(0.3, 0.7),
+"eye_y": Vector2(0.35, 0.7),
+"turbulence": Vector2(0.35, 0.8)
+}
+
+[resource]
+script = ExtResource("5_sl5qk")
+id = &"planet.storm_giant"
+display_name = "Storm giant"
+group = &"giants"
+sort_order = 36
+layers = Array[ExtResource("2_xqcou")]([SubResource("Resource_wmqro")])
+color_bindings = Array[ExtResource("1_dp052")]([SubResource("Resource_kdew8")])
+palette_recipe = ExtResource("4_uu5y8")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

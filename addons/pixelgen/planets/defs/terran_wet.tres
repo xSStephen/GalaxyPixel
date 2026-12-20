@@ -71,6 +71,7 @@ seeded_ranges = {
 script = ExtResource("6_qcjna")
 id = &"planet.terran_wet"
 display_name = "Terran Wet"
+group = &"worlds"
 layers = Array[ExtResource("2_qf2cx")]([SubResource("Resource_aplec"), SubResource("Resource_bmkup")])
 color_bindings = Array[ExtResource("1_b8juv")]([SubResource("Resource_xirx7"), SubResource("Resource_qa4l8")])
 palette_recipe = ExtResource("5_cbhbn")

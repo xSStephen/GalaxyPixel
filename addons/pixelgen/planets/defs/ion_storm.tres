@@ -1,0 +1,53 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_2mnft"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_ccaov"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/ion_storm.gdshader" id="3_a3jo5"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/ion_storm.gd" id="4_ysryg"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_cde84"]
+
+[sub_resource type="Resource" id="Resource_dk3u2"]
+script = ExtResource("1_2mnft")
+layers = PackedStringArray("Storm")
+count = 5
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_gs25i"]
+shader = ExtResource("3_a3jo5")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/density = 0.55
+shader_parameter/churn = 0.12
+shader_parameter/bolts = 3.0
+shader_parameter/colors = PackedColorArray(0.5411765, 0.72156864, 1, 1, 0.2901961, 0.41568628, 0.8156863, 1, 0.14117648, 0.1882353, 0.41568628, 1, 0.95686275, 0.98039216, 1, 1, 0.65882355, 0.8156863, 1, 1)
+shader_parameter/size = 4.0
+shader_parameter/OCTAVES = 5
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_3bxgh"]
+script = ExtResource("2_ccaov")
+name = "Storm"
+material = SubResource("ShaderMaterial_gs25i")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"bolts": Vector2(2, 4.99),
+"churn": Vector2(0.08, 0.16),
+"density": Vector2(0.4, 0.7)
+}
+
+[resource]
+script = ExtResource("5_cde84")
+id = &"planet.ion_storm"
+display_name = "Ion storm"
+group = &"phenomena"
+sort_order = 81
+layers = Array[ExtResource("2_ccaov")]([SubResource("Resource_3bxgh")])
+color_bindings = Array[ExtResource("1_2mnft")]([SubResource("Resource_dk3u2")])
+palette_recipe = ExtResource("4_ysryg")
+allowed_extras = PackedStringArray()

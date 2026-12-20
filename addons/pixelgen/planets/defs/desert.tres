@@ -1,0 +1,79 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_odrnn"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_xsj0g"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/terran_dry_land.gdshader" id="3_53d8t"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/clouds.gdshader" id="4_jn8iv"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/desert.gd" id="5_b70sm"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="6_rq6ld"]
+
+[sub_resource type="Resource" id="Resource_bndko"]
+script = ExtResource("1_odrnn")
+layers = PackedStringArray("Land")
+count = 5
+
+[sub_resource type="Resource" id="Resource_og170"]
+script = ExtResource("1_odrnn")
+layers = PackedStringArray("Cloud")
+count = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_7e8dq"]
+shader = ExtResource("3_53d8t")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.4, 0.3)
+shader_parameter/light_distance1 = 0.362
+shader_parameter/light_distance2 = 0.525
+shader_parameter/time_speed = 0.1
+shader_parameter/dither_size = 2.0
+shader_parameter/colors = PackedColorArray(0.95, 0.759207, 0.35632405, 1, 0.78, 0.56744665, 0.2633108, 1, 0.61, 0.39593646, 0.18304756, 1, 0.44, 0.2481189, 0.1155343, 1, 0.27, 0.1274365, 0.06077106, 1)
+shader_parameter/n_colors = 5
+shader_parameter/size = 8.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.175
+shader_parameter/time = 0.0
+shader_parameter/should_dither = true
+
+[sub_resource type="Resource" id="Resource_6nkhr"]
+script = ExtResource("2_xsj0g")
+name = "Land"
+material = SubResource("ShaderMaterial_7e8dq")
+uses_dither = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_7fxt5"]
+shader = ExtResource("4_jn8iv")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/cloud_cover = 0.47
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 0.1
+shader_parameter/stretch = 2.0
+shader_parameter/cloud_curve = 1.3
+shader_parameter/light_border_1 = 0.52
+shader_parameter/light_border_2 = 0.62
+shader_parameter/colors = PackedColorArray(0.97, 0.9465599, 0.8536, 1, 0.83666664, 0.8080243, 0.6944333, 1, 0.7033333, 0.6721738, 0.54859996, 1, 0.57, 0.53900826, 0.4161, 1)
+shader_parameter/size = 7.315
+shader_parameter/OCTAVES = 2
+shader_parameter/seed = 5.939
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_t8iyb"]
+script = ExtResource("2_xsj0g")
+name = "Cloud"
+material = SubResource("ShaderMaterial_7fxt5")
+live_time_scale = 0.01
+loop_time_scale = 0.5
+seeded_ranges = {
+"cloud_cover": Vector2(0.6, 0.72)
+}
+
+[resource]
+script = ExtResource("6_rq6ld")
+id = &"planet.desert"
+display_name = "Desert"
+group = &"worlds"
+sort_order = 6
+layers = Array[ExtResource("2_xsj0g")]([SubResource("Resource_6nkhr"), SubResource("Resource_t8iyb")])
+color_bindings = Array[ExtResource("1_odrnn")]([SubResource("Resource_bndko"), SubResource("Resource_og170")])
+palette_recipe = ExtResource("5_b70sm")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

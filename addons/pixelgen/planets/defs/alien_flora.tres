@@ -1,0 +1,79 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_4ph6u"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_4m52c"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/land_rivers.gdshader" id="3_xw5s6"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/clouds.gdshader" id="4_5f6dg"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/alien_flora.gd" id="5_fyawa"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="6_njn01"]
+
+[sub_resource type="Resource" id="Resource_dw8yr"]
+script = ExtResource("1_4ph6u")
+layers = PackedStringArray("Land")
+count = 6
+
+[sub_resource type="Resource" id="Resource_7d2jr"]
+script = ExtResource("1_4ph6u")
+layers = PackedStringArray("Cloud")
+count = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_t4kv5"]
+shader = ExtResource("3_xw5s6")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.2
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 0.1
+shader_parameter/dither_size = 3.951
+shader_parameter/should_dither = true
+shader_parameter/light_border_1 = 0.287
+shader_parameter/light_border_2 = 0.476
+shader_parameter/river_cutoff = 0.368
+shader_parameter/colors = PackedColorArray(0.425, 0.85, 0.83294696, 1, 0.28140002, 0.6389606, 0.67, 1, 0.16659999, 0.42536032, 0.49, 1, 0.0806, 0.23662062, 0.31, 1, 0.7, 0.315, 0.37849137, 1, 0.42, 0.17180198, 0.16799998, 1)
+shader_parameter/size = 4.6
+shader_parameter/OCTAVES = 6
+shader_parameter/seed = 8.98
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_2l3aw"]
+script = ExtResource("2_4m52c")
+name = "Land"
+material = SubResource("ShaderMaterial_t4kv5")
+uses_dither = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_8tjwf"]
+shader = ExtResource("4_5f6dg")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/cloud_cover = 0.47
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 0.1
+shader_parameter/stretch = 2.0
+shader_parameter/cloud_curve = 1.3
+shader_parameter/light_border_1 = 0.52
+shader_parameter/light_border_2 = 0.62
+shader_parameter/colors = PackedColorArray(0.92120004, 0.98, 0.9776407, 1, 0.74759996, 0.84, 0.83629245, 1, 0.588, 0.7, 0.69550604, 1, 0.4424, 0.56, 0.5552813, 1)
+shader_parameter/size = 7.315
+shader_parameter/OCTAVES = 2
+shader_parameter/seed = 5.939
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_5o2er"]
+script = ExtResource("2_4m52c")
+name = "Cloud"
+material = SubResource("ShaderMaterial_8tjwf")
+live_time_scale = 0.01
+loop_time_scale = 0.5
+seeded_ranges = {
+"cloud_cover": Vector2(0.35, 0.6)
+}
+
+[resource]
+script = ExtResource("6_njn01")
+id = &"planet.alien_flora"
+display_name = "Alien flora"
+group = &"worlds"
+sort_order = 3
+layers = Array[ExtResource("2_4m52c")]([SubResource("Resource_2l3aw"), SubResource("Resource_5o2er")])
+color_bindings = Array[ExtResource("1_4ph6u")]([SubResource("Resource_dw8yr"), SubResource("Resource_7d2jr")])
+palette_recipe = ExtResource("5_fyawa")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

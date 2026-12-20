@@ -15,7 +15,48 @@ planet_types = {
 "planet.gas_giant_2": 1.0,
 "planet.ice_world": 1.0,
 "planet.lava_world": 1.0,
-"planet.asteroid": 1.0
+"planet.asteroid": 1.0,
+"planet.desert": 1.0,
+"planet.ocean": 1.0,
+"planet.toxic": 1.0,
+"planet.storm_giant": 1.0,
+"planet.crystal_world": 1.0,
+"planet.shattered_planet": 1.0,
+"planet.ash_world": 1.0,
+"planet.ice_giant": 1.0,
+"planet.eyeball_world": 1.0,
+"planet.living_planet": 1.0,
+"planet.comet": 1.0,
+"planet.jungle_world": 1.0,
+"planet.hot_jupiter": 1.0,
+"planet.city_world": 1.0,
+"planet.binary_planets": 1.0,
+"planet.swamp_world": 1.0,
+"planet.asteroid_belt": 1.0,
+"planet.tundra": 1.0,
+"planet.reef_world": 1.0,
+"planet.volcanic_world": 1.0,
+"planet.chrome_world": 1.0,
+"planet.savanna": 1.0,
+"planet.ice_moon": 1.0,
+"planet.brown_dwarf": 1.0,
+"planet.autumn_world": 1.0,
+"planet.rogue_planet": 1.0,
+"planet.alien_flora": 1.0,
+"planet.fungal_world": 1.0,
+"planet.dust_world": 1.0,
+"planet.evaporating_giant": 1.0,
+"planet.rubble_pile": 1.0,
+"planet.iron_world": 1.0,
+"planet.hurricane_world": 1.0,
+"planet.ring_giant": 1.0,
+"planet.canyon_world": 1.0,
+"planet.contact_binary": 1.0,
+"planet.glowing_sea": 1.0,
+"planet.salt_flats": 1.0,
+"planet.pastel_giant": 1.0,
+"planet.iceberg_sea": 1.0,
+"planet.obsidian_world": 1.0
 }
 color = Color(0.4, 0.7, 1, 1)
 tint = 0.0
@@ -23,3 +64,7 @@ hue_spread = 0.0
 value_ranges = {
 
 }
+halo_chance = 0.3
+rings_chance = 0.15
+moons_chance = 0.25
+aurora_chance = 0.15

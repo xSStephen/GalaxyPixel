@@ -1,0 +1,56 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_kg7h7"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_sfs1g"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/glowing_sea.gdshader" id="3_p2lih"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/glowing_sea.gd" id="4_o6ljo"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_s5wjb"]
+
+[sub_resource type="Resource" id="Resource_tb55l"]
+script = ExtResource("1_kg7h7")
+layers = PackedStringArray("Sea")
+count = 7
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_4fw4p"]
+shader = ExtResource("3_p2lih")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.2
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/dither_size = 2.0
+shader_parameter/should_dither = true
+shader_parameter/light_border_1 = 0.42
+shader_parameter/light_border_2 = 0.58
+shader_parameter/islands = 0.66
+shader_parameter/glow = 0.6
+shader_parameter/swirl = 1.5
+shader_parameter/colors = PackedColorArray(0.16470589, 0.41568628, 0.65882355, 1, 0.0627451, 0.16470589, 0.34509805, 1, 0.5411765, 0.65882355, 0.40784314, 1, 0.22745098, 0.3529412, 0.2509804, 1, 0.95686275, 0.972549, 1, 1, 0.5411765, 1, 0.8784314, 1, 0.16470589, 0.65882355, 0.627451, 1)
+shader_parameter/size = 5.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_rv8ja"]
+script = ExtResource("2_sfs1g")
+name = "Sea"
+material = SubResource("ShaderMaterial_4fw4p")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"glow": Vector2(0.5, 0.8),
+"islands": Vector2(0.62, 0.7),
+"swirl": Vector2(1, 2.2)
+}
+
+[resource]
+script = ExtResource("5_s5wjb")
+id = &"planet.glowing_sea"
+display_name = "Glowing sea"
+group = &"worlds"
+sort_order = 13
+layers = Array[ExtResource("2_sfs1g")]([SubResource("Resource_rv8ja")])
+color_bindings = Array[ExtResource("1_kg7h7")]([SubResource("Resource_tb55l")])
+palette_recipe = ExtResource("4_o6ljo")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

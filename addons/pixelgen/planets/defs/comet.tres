@@ -1,0 +1,58 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_ukhha"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_y8n86"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/comet.gdshader" id="3_i5nkv"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/comet.gd" id="4_cocl2"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_vocs2"]
+
+[sub_resource type="Resource" id="Resource_r3p8j"]
+script = ExtResource("1_ukhha")
+layers = PackedStringArray("Comet")
+count = 7
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_dqg5k"]
+shader = ExtResource("3_i5nkv")
+shader_parameter/pixels = 200.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/planet_scale = 2.0
+shader_parameter/nucleus = 0.17
+shader_parameter/tail_length = 0.85
+shader_parameter/tail_width = 0.32
+shader_parameter/curve = 0.35
+shader_parameter/colors = PackedColorArray(0.84705883, 0.89411765, 0.93333334, 1, 0.49019608, 0.5568628, 0.6392157, 1, 0.22745098, 0.26666668, 0.34509805, 1, 0.93333334, 0.972549, 1, 1, 0.9411765, 0.7882353, 0.5411765, 1, 0.49803922, 0.76862746, 1, 1, 1, 1, 1, 1)
+shader_parameter/size = 8.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_cc6kk"]
+script = ExtResource("2_y8n86")
+name = "Comet"
+material = SubResource("ShaderMaterial_dqg5k")
+scale = 2.0
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"curve": Vector2(-0.5, 0.5),
+"nucleus": Vector2(0.17, 0.24),
+"tail_length": Vector2(1, 1.3),
+"tail_width": Vector2(0.3, 0.5)
+}
+
+[resource]
+script = ExtResource("5_vocs2")
+id = &"planet.comet"
+display_name = "Comet"
+group = &"small_bodies"
+sort_order = 43
+layers = Array[ExtResource("2_y8n86")]([SubResource("Resource_cc6kk")])
+canvas_scale = 2.0
+color_bindings = Array[ExtResource("1_ukhha")]([SubResource("Resource_r3p8j")])
+palette_recipe = ExtResource("4_cocl2")
+allowed_extras = PackedStringArray()

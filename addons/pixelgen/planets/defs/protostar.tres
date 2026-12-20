@@ -1,0 +1,58 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_xc6xg"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_qpw72"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/protostar.gdshader" id="3_fwu5d"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/protostar.gd" id="4_srw01"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_6lcrr"]
+
+[sub_resource type="Resource" id="Resource_h07wn"]
+script = ExtResource("1_xc6xg")
+layers = PackedStringArray("Protostar")
+count = 6
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_cyvfx"]
+shader = ExtResource("3_fwu5d")
+shader_parameter/pixels = 200.0
+shader_parameter/rotation = 0.0
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/planet_scale = 2.0
+shader_parameter/disk_width = 0.48
+shader_parameter/disk_thickness = 0.08
+shader_parameter/lobes = 0.38
+shader_parameter/jet_length = 0.9
+shader_parameter/colors = PackedColorArray(1, 0.95686275, 0.8784314, 1, 0.8784314, 0.5411765, 0.6901961, 1, 0.41568628, 0.22745098, 0.47843137, 1, 0.078431375, 0.047058824, 0.078431375, 1, 0.78431374, 0.47058824, 0.2901961, 1, 0.65882355, 0.84705883, 1, 1)
+shader_parameter/size = 5.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_wunq0"]
+script = ExtResource("2_qpw72")
+name = "Protostar"
+material = SubResource("ShaderMaterial_cyvfx")
+scale = 2.0
+uses_light = false
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"disk_width": Vector2(0.4, 0.55),
+"jet_length": Vector2(0.75, 0.95),
+"lobes": Vector2(0.3, 0.5),
+"rotation": Vector2(-0.5, 0.5)
+}
+
+[resource]
+script = ExtResource("5_6lcrr")
+id = &"planet.protostar"
+display_name = "Protostar"
+group = &"stars"
+sort_order = 46
+layers = Array[ExtResource("2_qpw72")]([SubResource("Resource_wunq0")])
+canvas_scale = 2.0
+color_bindings = Array[ExtResource("1_xc6xg")]([SubResource("Resource_h07wn")])
+palette_recipe = ExtResource("4_srw01")
+allowed_extras = PackedStringArray()

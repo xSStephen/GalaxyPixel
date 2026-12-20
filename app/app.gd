@@ -1,14 +1,14 @@
 extends Control
 ## PixelPlanets: the standalone generator app.
 ##
-## Left: the live preview (drag on it to move the light). Right: three tabs.
-##   PLANET  type, seed, size, rotation, dither, colours, layers
-##   TUNE    every shader value of the current generator (from describe_params())
-##   EXPORT  Arkerion sheet / sprite sheet / PNG / GIF into any folder, batches, presets
-##   GALAXY  a whole galaxy from one seed and a style (planet types + colour theme),
-##           shown as a grid on the left; click a planet to open it in PLANET
-##   ENEMY   a planet's enemies (5 regulars, 4 elites, mini-boss) recoloured from
-##           hand-made designs in a folder you choose (e.g. Arkerion's enemies)
+## Two modes, switched in the top bar:
+##   PLANET  pick a type on the left; the planet is in the middle with its seed bar
+##           and its enemy roster underneath (click an enemy to swap it); the
+##           inspector on the right has LOOK, COLOURS, ENEMIES, SHAPE and PRESET.
+##   GALAXY  pick a style on the left and set the galaxy up; the middle shows the
+##           galaxy as cards (planet + its enemies); the inspector shows the
+##           selected planet, which opens in PLANET mode with one click.
+## EXPORT… (top right) opens a sheet with output, name, folder, enemies and batch.
 ## Everything renders through the pixelgen core (addons/pixelgen), so what you
 ## export is exactly what a saved preset re-bakes.
 ##
@@ -18,8 +18,11 @@ const THEME := preload("res://GUI/Theme.tres")
 const STARS := preload("res://stars.png")
 const STAR_PARTICLES := preload("res://GUI/StarParticles.tres")
 const SETTINGS_PATH := "user://settings.cfg"
-const PANEL_WIDTH := 384
+## The app is drawn on this canvas, scaled up by a whole number to fit the screen.
+const BASE_SIZE := Vector2i(1280, 800)
 const PRESET_EXT := ".pixelgen.tres"
+## Empty enemy folder = this built-in copy (packed into the app when present).
+const BUILT_IN_ENEMIES := "res://enemy_library"
 
 const BACKGROUND_SHADER := """
 shader_type canvas_item;
@@ -42,13 +45,22 @@ void fragment() {
 }
 """
 
+enum Mode { PLANET, GALAXY }
 enum Output { ARKERION_SHEET, GRID_SHEET, PNG, GIF }
 const OUTPUT_NAMES := {
-	Output.ARKERION_SHEET: "ARKERION SHEET",
+	Output.ARKERION_SHEET: "ARKERION SHEET (50X3)",
 	Output.GRID_SHEET: "SPRITE SHEET",
-	Output.PNG: "PNG",
+	Output.PNG: "PNG (FIRST FRAME)",
 	Output.GIF: "GIF",
 }
+const ENEMY_SLOT_TITLES := ["Grunt", "Spreader", "Tank", "Threat", "Spice", "Elite 1", "Elite 2", "Elite 3", "Elite 4", "Mini-boss"]
+
+# Colours of the interface (the planets bring their own).
+const PANEL_BG := Color(0.02, 0.02, 0.06, 0.78)
+const FIELD_BG := Color(0.0, 0.0, 0.0, 0.55)
+const ACCENT := Color(0.98, 0.84, 0.36)
+const DIM := Color(1, 1, 1, 0.55)
+const INK := Color(0.05, 0.04, 0.09)
 
 var generators: Array[PixelGenerator] = []
 var gen: PixelGenerator
@@ -56,6 +68,7 @@ var params: PixelGenParams
 var planet_node: Node2D
 var baker: PixelGenFrameBaker
 var busy := false
+var mode := Mode.PLANET
 
 ## Where exports go. Remembered between runs.
 var export_folder := ""
@@ -66,23 +79,31 @@ var settings_path := SETTINGS_PATH
 ## Each seed picks its own palette (off = the planet's normal colours).
 var palette_from_seed := false
 
-# Preview
+# --- top bar, panels ----------------------------------------------------------
+var _mode_buttons: Array[Button] = []
+var _folder_button: Button
+var _status: Label
+var _left_planet: VBoxContainer
+var _left_galaxy: VBoxContainer
+var _center_planet: VBoxContainer
+var _center_galaxy: Control
+var _insp_planet: VBoxContainer
+var _insp_galaxy: VBoxContainer
+
+# --- PLANET mode ----------------------------------------------------------------
+var _type_buttons: Array[Button] = []
+## The folding group sections of the type list.
+var _type_sections: Array[VBoxContainer] = []
 var _viewport: SubViewport
 var _preview_area: Control
 var _preview: TextureRect
 var _particles: GPUParticles2D
-
-# Tabs
-var _tab_buttons: Array[Button] = []
-var _tabs: Array[Control] = []
-
-# PLANET tab
-var _type: OptionButton
 var _seed: LineEdit
+var _from_seed: Button
 var _pixels: LineEdit
 var _rotation: HSlider
 var _dither: Button
-var _from_seed: Button
+var _extra_buttons := {}
 var _color_flow: HFlowContainer
 var _layer_flow: HFlowContainer
 var _color_popup: PopupPanel
@@ -90,20 +111,35 @@ var _color_picker: ColorPicker
 var _editing_color := -1
 var _colors_dialog: AcceptDialog
 var _colors_text: TextEdit
-
-# TUNE tab
 var _tune_box: VBoxContainer
 
-# GALAXY tab
+# --- enemies --------------------------------------------------------------------
+## Folder with enemy sprites (see PixelGenSpriteLibrary); "" = built-in. Remembered.
+var enemy_folder := ""
+var library := PixelGenSpriteLibrary.new()
+var recolor_gen := PixelGenRecolor.new(library)
+var roster: PixelGenEnemyRoster
+var _enemy_strip: Control
+var _enemy_cells: Array[Dictionary] = []
+var _enemy_empty_note: Label
+var _enemy_folder_label: Label
+var _enemy_seed: LineEdit
+var _enemy_recolor: Button
+var _enemy_sliders := {}
+var _enemy_timer: Timer
+
+# --- GALAXY mode --------------------------------------------------------------------
 var galaxy: PixelGenGalaxyStyle
 var _galaxy_styles: Array[PixelGenGalaxyStyle] = []
 var _galaxy_baker: PixelGenFrameBaker
 var _galaxy_grid: Control
 var _galaxy_params: Array[PixelGenParams] = []
+var _galaxy_rosters: Array[PixelGenEnemyRoster] = []
 var _galaxy_cells: Array[Dictionary] = []
+var _galaxy_selected := 0
 var _galaxy_dirty := false
 var _galaxy_running := false
-var _galaxy_style_pick: OptionButton
+var _style_buttons: Array[Button] = []
 var _galaxy_seed: LineEdit
 var _galaxy_count: LineEdit
 var _galaxy_color: Button
@@ -111,29 +147,12 @@ var _galaxy_color_popup: PopupPanel
 var _galaxy_sliders := {}
 var _galaxy_from_type: Button
 var _galaxy_types: VBoxContainer
-var _galaxy_button: Button
-var _galaxy_enemies: Button
+var _selected_title: Label
+var _selected_enemies: HBoxContainer
 
-# ENEMY tab
-## Folder with enemy sprites (see PixelGenSpriteLibrary). Remembered between runs.
-## Empty = the built-in copy in BUILT_IN_ENEMIES (packed into the app when present).
-var enemy_folder := ""
-const BUILT_IN_ENEMIES := "res://enemy_library"
-var _enemy_empty_note: Label
-var library := PixelGenSpriteLibrary.new()
-var recolor_gen := PixelGenRecolor.new(library)
-var roster: PixelGenEnemyRoster
-var _enemy_grid: Control
-var _enemy_cells: Array[Dictionary] = []
-var _enemy_folder_label: Label
-var _enemy_seed: LineEdit
-var _enemy_recolor: Button
-var _enemy_sliders := {}
-var _enemy_swatch: ColorRect
-var _enemy_button: Button
-var _enemy_timer: Timer
-
-# EXPORT tab
+# --- export sheet ---------------------------------------------------------------------
+var _sheet: Control
+var _sheet_title: Label
 var _output: OptionButton
 var _grid_row: HBoxContainer
 var _cols: LineEdit
@@ -142,22 +161,25 @@ var _margin: LineEdit
 var _gif_row: HBoxContainer
 var _gif_frames: LineEdit
 var _gif_seconds: LineEdit
-var _folder_label: Label
+var _arkerion_hint: Label
 var _name: LineEdit
 var _index: LineEdit
 var _count: LineEdit
+var _batch_row: HBoxContainer
+var _sheet_folder: Label
+var _with_enemies: Button
+var _galaxy_enemies: Button # same switch as _with_enemies (kept for the tests and the galaxy export)
 var _export_button: Button
 var _batch_button: Button
-
-# Bottom
 var _progress: ProgressBar
 var _cancel: Button
-var _status: Label
+var _sheet_status: Label
 
 
 func _ready() -> void:
-	theme = THEME
-	generators = PixelGenRegistry.all()
+	theme = _make_theme()
+	get_window().content_scale_size = BASE_SIZE
+	generators = PixelGenRegistry.of_category(&"planet")
 	baker = PixelGenFrameBaker.new()
 	add_child(baker)
 	baker.progress.connect(func(done: int, total: int) -> void:
@@ -176,40 +198,211 @@ func _ready() -> void:
 	_build_layout()
 	randomize()
 	_seed.text = str(randi() % 2147483647)
-	_select_generator(0)
+	select_type(0)
+	set_enemy_folder(enemy_folder)
+	_sync_galaxy_controls()
+	set_mode(Mode.PLANET)
 	resized.connect(_on_resized)
 	_on_resized.call_deferred()
 	if "--selftest" in OS.get_cmdline_user_args():
 		_selftest.call_deferred()
 
 
-# =============================================================================
-# Layout
-# =============================================================================
-
-## The app is drawn on a 640x400 canvas. Open the window at the largest
-## whole-number multiple of that which fits the screen, so pixels stay crisp
-## (4x on a 15" Retina MacBook). Window sizes are in physical pixels, so this
-## also accounts for Retina screens. When run inside the editor's game panel,
-## the editor decides the size.
+## Opens the window at the largest whole-number multiple of BASE_SIZE that fits
+## the screen, so pixels stay crisp (2x on a Retina MacBook). Inside the editor's
+## game panel the editor decides the size; scaling is then fractional so the
+## window is always filled.
 func _fit_window_to_screen() -> void:
-	# Scale smoothly to whatever size the window has, so it is always filled
-	# (whole-number-only scaling left black borders in odd-sized windows).
 	get_window().content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL
 	if OS.has_feature("web") or Engine.is_embedded_in_editor() or DisplayServer.get_name() == "headless":
 		return
-	var base := Vector2i(
-		ProjectSettings.get_setting("display/window/size/viewport_width"),
-		ProjectSettings.get_setting("display/window/size/viewport_height"))
 	var screen := DisplayServer.window_get_current_screen()
 	var usable := DisplayServer.screen_get_usable_rect(screen)
-	# Leave room for the title bar and a little margin around the window.
 	var room := usable.size - Vector2i(64, 64 + int(48 * DisplayServer.screen_get_scale(screen)))
-	var factor: int = max(1, min(room.x / base.x, room.y / base.y))
-	var window_size := base * factor
+	var factor: int = max(1, min(room.x / BASE_SIZE.x, room.y / BASE_SIZE.y))
+	var window_size := BASE_SIZE * factor
 	DisplayServer.window_set_size(window_size)
 	DisplayServer.window_set_position(usable.position + (usable.size - window_size) / 2)
 
+
+# =============================================================================
+# Theme and small building blocks
+# =============================================================================
+
+func _make_theme() -> Theme:
+	var t := THEME.duplicate(true) as Theme
+	for type in ["Button", "Label", "LineEdit", "OptionButton", "PopupMenu", "TextEdit", "CheckBox"]:
+		t.set_font_size("font_size", type, 16)
+	t.set_stylebox("normal", "Label", StyleBoxEmpty.new())
+	t.set_color("font_color", "Label", Color.WHITE)
+	for type in ["Button", "OptionButton"]:
+		t.set_stylebox("normal", type, _box(Color(1, 1, 1, 0.07), 6, 4))
+		t.set_stylebox("hover", type, _box(Color(1, 1, 1, 0.18), 6, 4))
+		t.set_stylebox("pressed", type, _box(ACCENT, 6, 4))
+		t.set_stylebox("hover_pressed", type, _box(ACCENT.lightened(0.2), 6, 4))
+		t.set_stylebox("disabled", type, _box(Color(1, 1, 1, 0.03), 6, 4))
+		t.set_stylebox("focus", type, StyleBoxEmpty.new())
+		t.set_color("font_color", type, Color.WHITE)
+		t.set_color("font_hover_color", type, Color.WHITE)
+		t.set_color("font_pressed_color", type, INK)
+		t.set_color("font_hover_pressed_color", type, INK)
+		t.set_color("font_focus_color", type, Color.WHITE)
+		t.set_color("font_disabled_color", type, Color(1, 1, 1, 0.3))
+	var field := _box(FIELD_BG, 6, 4)
+	field.border_color = Color(1, 1, 1, 0.14)
+	field.set_border_width_all(1)
+	var field_focus := field.duplicate() as StyleBoxFlat
+	field_focus.border_color = ACCENT
+	t.set_stylebox("normal", "LineEdit", field)
+	t.set_stylebox("focus", "LineEdit", field_focus)
+	t.set_stylebox("normal", "TextEdit", field)
+	t.set_color("font_color", "LineEdit", Color.WHITE)
+	t.set_color("caret_color", "LineEdit", ACCENT)
+	t.set_stylebox("panel", "PopupMenu", _box(Color(0.06, 0.05, 0.12), 6, 6))
+	t.set_color("font_hover_color", "PopupMenu", INK)
+	t.set_stylebox("hover", "PopupMenu", _box(ACCENT, 4, 2))
+	t.set_stylebox("panel", "PanelContainer", _box(PANEL_BG, 10, 10))
+	return t
+
+
+func _box(color: Color, margin_x := 0, margin_y := 0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = color
+	s.content_margin_left = margin_x
+	s.content_margin_right = margin_x
+	s.content_margin_top = margin_y
+	s.content_margin_bottom = margin_y
+	return s
+
+
+func _label(text: String, dim := false) -> Label:
+	var l := Label.new()
+	l.text = text
+	if dim:
+		l.modulate = DIM
+	return l
+
+
+func _hint(text: String) -> Label:
+	var l := _label(text, true)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return l
+
+
+func _button(text: String, on_pressed: Callable, tooltip := "") -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = tooltip
+	b.pressed.connect(on_pressed)
+	return b
+
+
+## An ON/OFF switch.
+func _toggle(on: bool, on_toggled: Callable, on_text := "ON", off_text := "OFF") -> Button:
+	var b := Button.new()
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.button_pressed = on
+	b.text = on_text if on else off_text
+	b.toggled.connect(func(pressed: bool) -> void:
+		b.text = on_text if pressed else off_text
+		on_toggled.call(pressed))
+	return b
+
+
+func _number(text: String) -> LineEdit:
+	var e := LineEdit.new()
+	e.text = text
+	e.custom_minimum_size.x = 56
+	return e
+
+
+func _hbox(controls: Array, separation := 6) -> HBoxContainer:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", separation)
+	for c in controls:
+		if c is Button or c is LineEdit or c is HSlider or c is OptionButton:
+			c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_child(c)
+	return box
+
+
+## "LABEL   [control]" on one line.
+func _row(title: String, control: Control, label_width := 130) -> HBoxContainer:
+	var l := _label(title, true)
+	l.custom_minimum_size.x = label_width
+	l.clip_text = true
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.add_child(l)
+	row.add_child(control)
+	return row
+
+
+## A folding section: a header button, then a box for its rows.
+func _section(parent: VBoxContainer, title: String, open := true) -> VBoxContainer:
+	var head := Button.new()
+	head.focus_mode = Control.FOCUS_NONE
+	head.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	head.text = ("- " if open else "+ ") + title
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		head.add_theme_stylebox_override(state, _box(Color(1, 1, 1, 0.0 if state == "normal" else 0.08), 0, 4))
+	head.add_theme_color_override("font_color", ACCENT)
+	head.add_theme_color_override("font_hover_color", ACCENT)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 5)
+	body.visible = open
+	head.pressed.connect(func() -> void: _fold(body, not body.visible))
+	body.set_meta("head", head)
+	body.set_meta("title", title)
+	parent.add_child(head)
+	parent.add_child(body)
+	return body
+
+
+## Opens or closes a section made by _section.
+func _fold(body: VBoxContainer, open: bool) -> void:
+	body.visible = open
+	(body.get_meta("head") as Button).text = ("- " if open else "+ ") + String(body.get_meta("title"))
+
+
+## Label, slider and value on one line.
+func _slider_row(title: String, min_value: float, max_value: float, step: float, value: float,
+		on_change: Callable, label_width := 130) -> HBoxContainer:
+	var slider := HSlider.new()
+	slider.min_value = min_value
+	slider.max_value = max_value
+	slider.step = step
+	slider.focus_mode = Control.FOCUS_NONE
+	slider.value = value
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var shown := _label(_fmt(value, TYPE_INT if step >= 1.0 else TYPE_FLOAT))
+	shown.custom_minimum_size.x = 54
+	shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	slider.value_changed.connect(func(v: float) -> void:
+		shown.text = _fmt(v, TYPE_INT if step >= 1.0 else TYPE_FLOAT)
+		on_change.call(v))
+	var row := _row(title, slider, label_width)
+	row.add_child(shown)
+	return row
+
+
+func _fmt(v: Variant, type: int) -> String:
+	return str(int(v)) if type == TYPE_INT else ("%.3f" % float(v)).rstrip("0").rstrip(".")
+
+
+func _swatch_box(color: Color, border := Color.BLACK) -> StyleBoxFlat:
+	var box := _box(color)
+	box.border_color = border
+	box.set_border_width_all(1)
+	return box
+
+
+# =============================================================================
+# Layout
+# =============================================================================
 
 func _build_background() -> void:
 	var bg := ColorRect.new()
@@ -233,7 +426,7 @@ func _build_background() -> void:
 	_particles.material = pmat
 	_particles.process_material = STAR_PARTICLES.duplicate()
 	_particles.texture = STARS
-	_particles.amount = 60
+	_particles.amount = 90
 	_particles.lifetime = 50.0
 	_particles.preprocess = 50.0
 	_particles.modulate = Color(1, 1, 1, 0.5)
@@ -244,200 +437,523 @@ func _build_layout() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "top", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 6)
+		margin.add_theme_constant_override("margin_" + side, 10)
 	add_child(margin)
-	var root := HBoxContainer.new()
-	root.add_theme_constant_override("separation", 8)
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 10)
 	margin.add_child(root)
 
-	# Preview: a SubViewport shown at a whole-number scale so pixels stay square.
+	root.add_child(_build_top_bar())
+
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 10)
+	root.add_child(body)
+	body.add_child(_build_left())
+	body.add_child(_build_center())
+	body.add_child(_build_right())
+
+	var status_bar := PanelContainer.new()
+	status_bar.add_theme_stylebox_override("panel", _box(PANEL_BG, 10, 4))
+	_status = _label("READY.", true)
+	_status.clip_text = true
+	status_bar.add_child(_status)
+	root.add_child(status_bar)
+
+	_build_export_sheet()
+	_build_popups()
+
+
+func _build_top_bar() -> Control:
+	var bar := PanelContainer.new()
+	bar.add_theme_stylebox_override("panel", _box(PANEL_BG, 10, 6))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	bar.add_child(row)
+	var title := _label("PIXELPLANETS")
+	title.add_theme_color_override("font_color", ACCENT)
+	row.add_child(title)
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 20
+	row.add_child(gap)
+	var group := ButtonGroup.new()
+	for i in 2:
+		var b := Button.new()
+		b.text = ["PLANET", "GALAXY"][i]
+		b.toggle_mode = true
+		b.button_group = group
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size.x = 110
+		b.pressed.connect(set_mode.bind(i))
+		row.add_child(b)
+		_mode_buttons.append(b)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(spacer)
+	_folder_button = _button("", _choose_folder, "Export folder: click to change")
+	_folder_button.clip_text = true
+	_folder_button.custom_minimum_size.x = 360
+	row.add_child(_folder_button)
+	var export := _button("EXPORT…", open_export, "Export the planet (or the galaxy) and its enemies")
+	export.add_theme_color_override("font_color", ACCENT)
+	export.custom_minimum_size.x = 130
+	row.add_child(export)
+	return bar
+
+
+func _build_left() -> Control:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size.x = 280
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
+
+	_left_planet = VBoxContainer.new()
+	_left_planet.add_theme_constant_override("separation", 3)
+	box.add_child(_left_planet)
+	# One folding section per group (see PixelGenRegistry.PLANET_GROUPS).
+	var group := ButtonGroup.new()
+	_type_buttons.resize(generators.size())
+	for entry in PixelGenRegistry.grouped(&"planet"):
+		var members: Array = entry[2]
+		# Folded at first; the group of the type on show opens (see _show_type_button).
+		var sec := _section(_left_planet, "%s  %d" % [String(entry[1]).to_upper(), members.size()], false)
+		sec.add_theme_constant_override("separation", 3)
+		_type_sections.append(sec)
+		for gen_in_group: PixelGenerator in members:
+			var i := generators.find(gen_in_group)
+			var b := Button.new()
+			b.text = gen_in_group.get_display_name().to_upper()
+			b.toggle_mode = true
+			b.button_group = group
+			b.focus_mode = Control.FOCUS_NONE
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.pressed.connect(select_type.bind(i))
+			sec.add_child(b)
+			_type_buttons[i] = b
+
+	_left_galaxy = VBoxContainer.new()
+	_left_galaxy.add_theme_constant_override("separation", 5)
+	box.add_child(_left_galaxy)
+	_build_galaxy_settings(_left_galaxy)
+	return panel
+
+
+func _build_center() -> Control:
+	var center := Control.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.clip_contents = true
+
+	_center_planet = VBoxContainer.new()
+	_center_planet.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_center_planet.add_theme_constant_override("separation", 8)
+	center.add_child(_center_planet)
+
 	_viewport = SubViewport.new()
 	_viewport.transparent_bg = true
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_viewport)
 	_preview_area = Control.new()
-	_preview_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_preview_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_preview_area.resized.connect(_layout_preview)
-	root.add_child(_preview_area)
+	_center_planet.add_child(_preview_area)
 	_preview = TextureRect.new()
 	_preview.texture = _viewport.get_texture()
 	_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_preview.mouse_filter = Control.MOUSE_FILTER_STOP
+	_preview.tooltip_text = "Drag to move the light"
 	_preview.gui_input.connect(_on_preview_input)
 	_preview_area.add_child(_preview)
-	_galaxy_grid = Control.new()
-	_galaxy_grid.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_galaxy_grid.visible = false
-	_preview_area.add_child(_galaxy_grid)
-	_preview_area.resized.connect(_layout_galaxy)
-	_enemy_grid = Control.new()
-	_enemy_grid.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_enemy_grid.visible = false
-	_preview_area.add_child(_enemy_grid)
-	_enemy_empty_note = _label("NO ENEMY DESIGNS YET.\nCHOOSE A FOLDER IN THE ENEMY TAB.")
-	_enemy_empty_note.set_anchors_preset(Control.PRESET_CENTER)
-	_enemy_empty_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_enemy_grid.add_child(_enemy_empty_note)
-	_preview_area.resized.connect(_layout_enemies)
-
-	# Right panel: tab buttons, scrolling tab pages, status line.
-	var panel := VBoxContainer.new()
-	panel.custom_minimum_size.x = PANEL_WIDTH
-	panel.size_flags_horizontal = Control.SIZE_SHRINK_END
-	panel.add_theme_constant_override("separation", 4)
-	root.add_child(panel)
-
-	var tab_row := HBoxContainer.new()
-	tab_row.add_theme_constant_override("separation", 2)
-	panel.add_child(tab_row)
-	var group := ButtonGroup.new()
-	var pages := VBoxContainer.new()
-	pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel.add_child(pages)
-	for i in 5:
-		var b := Button.new()
-		b.text = ["PLANET", "TUNE", "EXPORT", "GALAXY", "ENEMY"][i]
-		b.toggle_mode = true
-		b.button_group = group
-		b.focus_mode = Control.FOCUS_NONE
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.pressed.connect(show_tab.bind(i))
-		tab_row.add_child(b)
-		_tab_buttons.append(b)
-		var scroll := ScrollContainer.new()
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroll.custom_minimum_size.x = PANEL_WIDTH
-		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		var page := VBoxContainer.new()
-		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		page.add_theme_constant_override("separation", 3)
-		scroll.add_child(page)
-		pages.add_child(scroll)
-		_tabs.append(scroll)
-	_build_planet_tab(_tabs[0].get_child(0))
-	_build_tune_tab(_tabs[1].get_child(0))
-	_build_export_tab(_tabs[2].get_child(0))
-	_build_galaxy_tab(_tabs[3].get_child(0))
-	_build_enemy_tab(_tabs[4].get_child(0))
-
-	var progress_row := HBoxContainer.new()
-	_progress = ProgressBar.new()
-	_progress.show_percentage = false
-	_progress.custom_minimum_size.y = 10
-	_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_progress.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_progress.add_theme_stylebox_override("background", _box(Color(0, 0, 0)))
-	_progress.add_theme_stylebox_override("fill", _box(Color(1, 1, 1)))
-	_cancel = _button("CANCEL", func() -> void: baker.cancel())
-	progress_row.add_child(_progress)
-	progress_row.add_child(_cancel)
-	progress_row.visible = false
-	panel.add_child(progress_row)
-	_status = Label.new()
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.custom_minimum_size.y = 34
-	panel.add_child(_status)
-	show_tab(0)
-	_status.text = "READY."
-
-
-func show_tab(index: int) -> void:
-	for i in _tabs.size():
-		_tabs[i].visible = i == index
-		_tab_buttons[i].set_pressed_no_signal(i == index)
-	# The GALAXY tab shows the whole galaxy on the left instead of one planet.
-	_preview.visible = index < 3
-	_galaxy_grid.visible = index == 3
-	_enemy_grid.visible = index == 4
-	if index == 4:
-		refresh_enemies()
-	if index == 3:
-		refresh_galaxy()
-
-
-func _build_planet_tab(page: VBoxContainer) -> void:
-	_type = OptionButton.new()
-	_type.fit_to_longest_item = false # 4.7 sizes items at the popup's 2x font
-	for g in generators:
-		_type.add_item(g.get_display_name())
-	_type.item_selected.connect(_select_generator)
-	_type.focus_mode = Control.FOCUS_NONE
-	_section(page, "TYPE:", _type)
 
 	_seed = LineEdit.new()
-	_seed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_seed.tooltip_text = "The seed decides the planet's shape (and its palette when SEED PALETTE is on)"
 	_seed.text_submitted.connect(func(_t: String) -> void: _on_seed_changed())
 	_seed.focus_exited.connect(_on_seed_changed)
-	_section(page, "SEED:", _hbox([_seed, _button("RAND", func() -> void:
-		_seed.text = str(randi() % 2147483647)
-		_on_seed_changed())]))
-
-	_pixels = LineEdit.new()
-	_pixels.text = "100"
-	_pixels.text_submitted.connect(func(_t: String) -> void: _on_pixels_changed())
-	_pixels.focus_exited.connect(_on_pixels_changed)
-	_section(page, "PIXELS:", _pixels)
-
-	_rotation = HSlider.new()
-	_rotation.max_value = 6.28
-	_rotation.step = 0.01
-	_rotation.focus_mode = Control.FOCUS_NONE
-	_rotation.value_changed.connect(func(v: float) -> void:
-		params.custom_rotation = true
-		params.rotation = v
-		_apply())
-	_section(page, "ROTATION:", _rotation)
-
-	_dither = _toggle(true, func(on: bool) -> void:
-		params.dither = on
-		_apply())
-	page.add_child(_hbox([_label("DITHER:", true), _dither]))
-
-	page.add_child(_label("COLORS:"))
-	_color_flow = HFlowContainer.new()
-	_color_flow.add_theme_constant_override("h_separation", 2)
-	_color_flow.add_theme_constant_override("v_separation", 2)
-	page.add_child(_color_flow)
 	_from_seed = _toggle(palette_from_seed, func(on: bool) -> void:
 		palette_from_seed = on
 		_save_settings()
 		if on:
-			_set_colors(_seed_palette()))
-	page.add_child(_hbox([_label("FROM SEED:", true), _from_seed]))
-	page.add_child(_hbox([
+			_set_colors(_seed_palette()), "SEED PALETTE: ON", "SEED PALETTE: OFF")
+	_from_seed.tooltip_text = "Let every seed pick its own colours"
+	var seed_bar := HBoxContainer.new()
+	seed_bar.add_theme_constant_override("separation", 6)
+	seed_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	var seed_label := _label("SEED", true)
+	_seed.custom_minimum_size.x = 170
+	var rand := _button("NEW", func() -> void:
+		_seed.text = str(randi() % 2147483647)
+		_on_seed_changed(), "A random seed")
+	_from_seed.custom_minimum_size.x = 230
+	for c in [seed_label, _seed, rand, _from_seed]:
+		seed_bar.add_child(c)
+	_center_planet.add_child(seed_bar)
+
+	var enemies_title := _label("ENEMIES · CLICK TO SWAP", true)
+	enemies_title.tooltip_text = "Left-click: next design for that slot. Right-click: previous one."
+	enemies_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_center_planet.add_child(enemies_title)
+	_enemy_strip = Control.new()
+	_enemy_strip.custom_minimum_size.y = 210
+	_enemy_strip.resized.connect(_layout_enemies)
+	_center_planet.add_child(_enemy_strip)
+	_enemy_empty_note = _label("NO ENEMY DESIGNS. CHOOSE A FOLDER UNDER ENEMIES ON THE RIGHT.", true)
+	_enemy_empty_note.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_enemy_empty_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_enemy_empty_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_enemy_strip.add_child(_enemy_empty_note)
+
+	_center_galaxy = Control.new()
+	_center_galaxy.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.add_child(_center_galaxy)
+	_galaxy_grid = Control.new()
+	_galaxy_grid.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_galaxy_grid.resized.connect(_layout_galaxy)
+	_center_galaxy.add_child(_galaxy_grid)
+
+	_enemy_timer = Timer.new()
+	_enemy_timer.one_shot = true
+	_enemy_timer.wait_time = 0.12
+	_enemy_timer.timeout.connect(refresh_enemies)
+	add_child(_enemy_timer)
+	return center
+
+
+func _build_right() -> Control:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size.x = 400
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
+
+	_insp_planet = VBoxContainer.new()
+	_insp_planet.add_theme_constant_override("separation", 4)
+	box.add_child(_insp_planet)
+	_build_look(_section(_insp_planet, "LOOK"))
+	_build_colours(_section(_insp_planet, "COLOURS"))
+	_build_enemies(_section(_insp_planet, "ENEMIES"))
+	_build_shape(_section(_insp_planet, "SHAPE", false))
+	_build_preset(_section(_insp_planet, "PRESET", false))
+
+	_insp_galaxy = VBoxContainer.new()
+	_insp_galaxy.add_theme_constant_override("separation", 4)
+	box.add_child(_insp_galaxy)
+	var sel := _section(_insp_galaxy, "SELECTED PLANET")
+	_selected_title = _label("")
+	_selected_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sel.add_child(_selected_title)
+	_selected_enemies = HBoxContainer.new()
+	_selected_enemies.add_theme_constant_override("separation", 4)
+	sel.add_child(_selected_enemies)
+	sel.add_child(_button("OPEN IN PLANET MODE", func() -> void: open_galaxy_planet(_galaxy_selected)))
+	sel.add_child(_hint("Click a card to select it, double-click to open it."))
+	return panel
+
+
+func _build_look(sec: VBoxContainer) -> void:
+	_pixels = LineEdit.new()
+	_pixels.text = "100"
+	_pixels.tooltip_text = "Size of the planet in pixels (12 to 5000)"
+	_pixels.text_submitted.connect(func(_t: String) -> void: _on_pixels_changed())
+	_pixels.focus_exited.connect(_on_pixels_changed)
+	sec.add_child(_row("PIXELS", _pixels))
+	_rotation = HSlider.new()
+	_rotation.max_value = 6.28
+	_rotation.step = 0.01
+	_rotation.focus_mode = Control.FOCUS_NONE
+	_rotation.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_rotation.value_changed.connect(func(v: float) -> void:
+		params.custom_rotation = true
+		params.rotation = v
+		_apply())
+	sec.add_child(_row("ROTATION", _rotation))
+	_dither = _toggle(true, func(on: bool) -> void:
+		params.dither = on
+		_apply())
+	sec.add_child(_row("DITHER", _dither))
+	var extras := GridContainer.new()
+	extras.columns = 2
+	extras.add_theme_constant_override("h_separation", 6)
+	extras.add_theme_constant_override("v_separation", 4)
+	for spec in [["halo", "HALO", "An atmosphere glow around the planet"], ["rings", "RINGS", "Rings around the planet, tilted by the seed"], ["moons", "MOONS", "1 to 3 moons orbiting the planet"], ["aurora", "AURORA", "Rippling light round both poles"], ["shield", "SHIELD", "A hexagonal energy shield round the planet"]]:
+		var extra: String = spec[0]
+		var b := Button.new()
+		b.text = spec[1]
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = spec[2]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.toggled.connect(func(on: bool) -> void: set_extra(extra, on))
+		extras.add_child(b)
+		_extra_buttons[extra] = b
+	sec.add_child(_row("EXTRAS", extras))
+	_layer_flow = HFlowContainer.new()
+	_layer_flow.add_theme_constant_override("h_separation", 6)
+	_layer_flow.add_theme_constant_override("v_separation", 4)
+	sec.add_child(_row("LAYERS", _layer_flow))
+
+
+func _build_colours(sec: VBoxContainer) -> void:
+	_color_flow = HFlowContainer.new()
+	_color_flow.add_theme_constant_override("h_separation", 3)
+	_color_flow.add_theme_constant_override("v_separation", 3)
+	sec.add_child(_color_flow)
+	sec.add_child(_hbox([
 		_button("RANDOM", func() -> void:
 			_from_seed.button_pressed = false
-			_set_colors(gen.random_colors())),
+			_set_colors(gen.random_colors()), "A random palette"),
 		_button("RESET", func() -> void:
 			_from_seed.button_pressed = false
-			_set_colors(gen.default_colors())),
+			_set_colors(gen.default_colors()), "The planet type's own colours"),
+		_button("HEX…", _open_colors_dialog, "Copy or paste the colours as hex codes"),
 	]))
-	page.add_child(_button("IMPORT / EXPORT", _open_colors_dialog))
 
-	page.add_child(_label("LAYERS:"))
-	_layer_flow = HFlowContainer.new()
-	_layer_flow.add_theme_constant_override("h_separation", 10)
-	_layer_flow.add_theme_constant_override("v_separation", 2)
-	page.add_child(_layer_flow)
 
-	var hint := _label("DRAG ON THE PLANET TO MOVE THE LIGHT.")
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.modulate.a = 0.6
-	page.add_child(hint)
+func _build_enemies(sec: VBoxContainer) -> void:
+	_enemy_folder_label = _label("", true)
+	_enemy_folder_label.clip_text = true
+	_enemy_folder_label.tooltip_text = "Where the enemy designs come from"
+	sec.add_child(_row("DESIGNS", _enemy_folder_label))
+	sec.add_child(_hbox([
+		_button("CHOOSE FOLDER", _choose_enemy_folder, "A folder laid out like Arkerion's assets/sprites/enemies"),
+		_button("BUILT-IN", func() -> void:
+			set_enemy_folder("")
+			_save_settings(), "Use the built-in copy of Arkerion's enemies"),
+	]))
+	_enemy_seed = LineEdit.new()
+	_enemy_seed.text = "1"
+	_enemy_seed.tooltip_text = "Picks which designs make up the roster"
+	_enemy_seed.text_submitted.connect(func(_t: String) -> void: _new_roster())
+	sec.add_child(_row("ROSTER", _hbox([_enemy_seed, _button("NEW", func() -> void:
+		_enemy_seed.text = str(randi() % 2147483647)
+		_new_roster(), "A new set of designs")])))
+	_enemy_recolor = _toggle(true, func(on: bool) -> void:
+		roster.recolor = on
+		_queue_enemy_refresh())
+	_enemy_recolor.tooltip_text = "Off keeps the designs' own colours"
+	sec.add_child(_row("RECOLOUR", _enemy_recolor))
+	for spec in [["hue", "HUE", 1.0], ["body_tint", "METAL", 1.0], ["unify", "UNIFY", 1.0], ["saturation", "SATURATION", 2.0], ["brightness", "BRIGHTNESS", 2.0]]:
+		var prop: String = spec[0]
+		var row := _slider_row(spec[1], 0.0, spec[2], 0.01, 0.0, func(v: float) -> void:
+			roster.set(prop, v)
+			_queue_enemy_refresh())
+		_enemy_sliders[prop] = row.get_child(1)
+		sec.add_child(row)
+	(_enemy_sliders["unify"] as HSlider).tooltip_text = "Pulls multi-coloured designs onto one hue"
+	sec.add_child(_button("MATCH PLANET COLOUR", match_planet_colour, "Use the planet's main colour as the enemy hue"))
+	sec.add_child(_hbox([_button("SAVE ROSTER", _choose_save_roster), _button("LOAD ROSTER", _choose_load_roster)]))
 
+
+func _build_shape(sec: VBoxContainer) -> void:
+	sec.add_child(_hint("Every shader value of this planet type. Saved in presets."))
+	sec.add_child(_button("RESET ALL", func() -> void:
+		params.overrides.clear()
+		_apply()
+		_rebuild_tune()))
+	_tune_box = VBoxContainer.new()
+	_tune_box.add_theme_constant_override("separation", 2)
+	sec.add_child(_tune_box)
+
+
+func _build_preset(sec: VBoxContainer) -> void:
+	sec.add_child(_hint("A preset keeps everything about this planet, to make it again later."))
+	sec.add_child(_hbox([_button("SAVE PRESET", _choose_save_preset), _button("LOAD PRESET", _choose_load_preset)]))
+
+
+func _build_galaxy_settings(box: VBoxContainer) -> void:
+	box.add_child(_label("GALAXY STYLE", true))
+	var group := ButtonGroup.new()
+	for i in _galaxy_styles.size():
+		var b := Button.new()
+		b.text = _galaxy_styles[i].display_name.to_upper()
+		b.toggle_mode = true
+		b.button_group = group
+		b.focus_mode = Control.FOCUS_NONE
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.clip_text = true
+		b.pressed.connect(func() -> void: set_galaxy_style(_galaxy_styles[i].duplicate(true)))
+		box.add_child(b)
+		_style_buttons.append(b)
+	if not _style_buttons.is_empty():
+		_style_buttons[0].button_pressed = true
+
+	var sec := _section(box, "GALAXY")
+	_galaxy_seed = LineEdit.new()
+	_galaxy_seed.text_submitted.connect(func(_t: String) -> void: _on_galaxy_seed_changed())
+	_galaxy_seed.focus_exited.connect(_on_galaxy_seed_changed)
+	sec.add_child(_row("SEED", _galaxy_seed, 96))
+	sec.add_child(_button("NEW GALAXY", func() -> void:
+		_galaxy_seed.text = str(randi() % 2147483647)
+		_on_galaxy_seed_changed(), "A random galaxy seed"))
+	_galaxy_count = _number("10")
+	_galaxy_count.text_submitted.connect(func(_t: String) -> void: refresh_galaxy())
+	_galaxy_count.focus_exited.connect(refresh_galaxy)
+	sec.add_child(_row("PLANETS", _galaxy_count, 96))
+	_galaxy_color = Button.new()
+	_galaxy_color.custom_minimum_size = Vector2(0, 20)
+	_galaxy_color.focus_mode = Control.FOCUS_NONE
+	_galaxy_color.tooltip_text = "The galaxy's colour"
+	_galaxy_color.pressed.connect(func() -> void:
+		_galaxy_color_popup.popup(Rect2i(Vector2i(_galaxy_color.get_screen_position()) + Vector2i(0, int(_galaxy_color.size.y)), Vector2i.ZERO)))
+	sec.add_child(_row("COLOUR", _galaxy_color, 96))
+	for spec in [["tint", "TINT", 1.0], ["hue_spread", "SPREAD", 0.5], ["saturation", "SATUR.", 2.0], ["brightness", "BRIGHT", 2.0]]:
+		var prop: String = spec[0]
+		var row := _slider_row(spec[1], 0.0, spec[2], 0.01, galaxy.get(prop), func(v: float) -> void:
+			galaxy.set(prop, v)
+			refresh_galaxy(), 96)
+		_galaxy_sliders[prop] = row.get_child(1)
+		sec.add_child(row)
+	_galaxy_from_type = _toggle(true, func(on: bool) -> void:
+		galaxy.start_from_type_colors = on
+		refresh_galaxy(), "TYPE COLOURS", "SEED COLOURS")
+	_galaxy_from_type.tooltip_text = "Start each palette from the planet type's own colours, or from its seed"
+	sec.add_child(_galaxy_from_type)
+
+	var types := _section(box, "PLANET TYPES", false)
+	types.add_child(_hint("How often each type appears (0 = never)."))
+	_galaxy_types = VBoxContainer.new()
+	_galaxy_types.add_theme_constant_override("separation", 2)
+	types.add_child(_galaxy_types)
+
+	var foes := _section(box, "ENEMY COLOURS", false)
+	for spec in [["enemy_tint", "METAL"], ["enemy_unify", "UNIFY"]]:
+		var prop: String = spec[0]
+		var row := _slider_row(spec[1], 0.0, 1.0, 0.01, galaxy.get(prop), func(v: float) -> void:
+			galaxy.set(prop, v)
+			refresh_galaxy(), 96)
+		_galaxy_sliders[prop] = row.get_child(1)
+		foes.add_child(row)
+
+	var files := _section(box, "STYLE FILE", false)
+	files.add_child(_hbox([_button("SAVE", _choose_save_style), _button("LOAD", _choose_load_style)]))
+
+
+func _build_export_sheet() -> void:
+	_sheet = Control.new()
+	_sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_sheet.visible = false
+	add_child(_sheet)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.6)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and not busy:
+			close_export())
+	_sheet.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sheet.add_child(center)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _box(Color(0.04, 0.03, 0.09, 0.97), 18, 14))
+	panel.custom_minimum_size.x = 620
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 7)
+	panel.add_child(box)
+
+	_sheet_title = _label("EXPORT")
+	_sheet_title.add_theme_color_override("font_color", ACCENT)
+	box.add_child(_sheet_title)
+
+	_output = OptionButton.new()
+	_output.focus_mode = Control.FOCUS_NONE
+	_output.fit_to_longest_item = false # 4.7 sizes items at the popup's font
+	for o in OUTPUT_NAMES:
+		_output.add_item(OUTPUT_NAMES[o], o)
+	_output.item_selected.connect(func(_i: int) -> void:
+		_update_output_rows()
+		_save_settings())
+	box.add_child(_row("OUTPUT", _output))
+	_cols = _number("10")
+	_rows = _number("6")
+	_margin = _number("0")
+	_grid_row = _row("GRID", _hbox([_label("COLS", true), _cols, _label("ROWS", true), _rows, _label("GAP", true), _margin]))
+	box.add_child(_grid_row)
+	_gif_frames = _number("60")
+	_gif_seconds = _number("3")
+	_gif_row = _row("GIF", _hbox([_label("FRAMES", true), _gif_frames, _label("SECONDS", true), _gif_seconds]))
+	box.add_child(_gif_row)
+	_arkerion_hint = _hint("50 × 3 frames, no gap: what Arkerion loads as planet_<id>.png.")
+	box.add_child(_arkerion_hint)
+
+	_name = LineEdit.new()
+	_name.tooltip_text = "File name. {n} = the number, {seed}, {type}"
+	_name.text_changed.connect(func(_t: String) -> void: _save_settings())
+	_index = _number("21")
+	_index.tooltip_text = "{n} for this export (the first planet of a galaxy or batch)"
+	box.add_child(_row("NAME", _hbox([_name, _label("N", true), _index])))
+	_sheet_folder = _label("")
+	_sheet_folder.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	box.add_child(_row("FOLDER", _sheet_folder))
+	box.add_child(_row("", _hbox([_button("CHOOSE", _choose_folder), _button("OPEN", func() -> void:
+		DirAccess.make_dir_recursive_absolute(export_folder)
+		OS.shell_open(export_folder))])))
+	_with_enemies = _toggle(true, func(_on: bool) -> void: pass)
+	_with_enemies.tooltip_text = "Also write <name>_regular_enemy.png, _elite_enemy.png and _mini_boss.png"
+	_galaxy_enemies = _with_enemies
+	box.add_child(_row("ENEMIES TOO", _with_enemies))
+	_count = _number("1")
+	_count.tooltip_text = "1 = this planet. More = this planet's settings on the next seeds; bad seeds are skipped"
+	_batch_row = _row("HOW MANY", _count)
+	box.add_child(_batch_row)
+
+	var progress_row := HBoxContainer.new()
+	_progress = ProgressBar.new()
+	_progress.show_percentage = false
+	_progress.custom_minimum_size.y = 12
+	_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_progress.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_progress.add_theme_stylebox_override("background", _box(Color(0, 0, 0)))
+	_progress.add_theme_stylebox_override("fill", _box(ACCENT))
+	_cancel = _button("CANCEL", func() -> void: baker.cancel())
+	progress_row.add_child(_progress)
+	progress_row.add_child(_cancel)
+	progress_row.visible = false
+	box.add_child(progress_row)
+	_sheet_status = _hint("")
+	box.add_child(_sheet_status)
+
+	_export_button = _button("EXPORT", _export_from_sheet)
+	_export_button.add_theme_color_override("font_color", ACCENT)
+	_batch_button = _export_button
+	box.add_child(_hbox([_button("CLOSE", close_export), _export_button]))
+
+	_name.text = _setting("name", "planet_{n}")
+	_output.select(_output.get_item_index(int(_setting("output", Output.ARKERION_SHEET))))
+	_update_output_rows()
+	_update_folder_labels()
+
+
+func _build_popups() -> void:
 	_color_popup = PopupPanel.new()
 	_color_picker = ColorPicker.new()
 	_color_picker.color_changed.connect(_on_picker_color_changed)
 	_color_popup.add_child(_color_picker)
 	add_child(_color_popup)
 
+	_galaxy_color_popup = PopupPanel.new()
+	var picker := ColorPicker.new()
+	picker.edit_alpha = false
+	picker.color_changed.connect(func(c: Color) -> void:
+		galaxy.color = c
+		_style_color_button()
+		refresh_galaxy())
+	_galaxy_color_popup.add_child(picker)
+	_galaxy_color_popup.about_to_popup.connect(func() -> void: picker.color = galaxy.color)
+	add_child(_galaxy_color_popup)
+
 	_colors_dialog = AcceptDialog.new()
 	_colors_dialog.title = "Colours (one hex code per line)"
 	_colors_dialog.ok_button_text = "Apply"
 	_colors_text = TextEdit.new()
-	_colors_text.custom_minimum_size = Vector2(220, 180)
+	_colors_text.custom_minimum_size = Vector2(260, 220)
 	var box := VBoxContainer.new()
 	box.add_child(_colors_text)
 	box.add_child(_hbox([
@@ -449,89 +965,23 @@ func _build_planet_tab(page: VBoxContainer) -> void:
 	add_child(_colors_dialog)
 
 
-func _build_tune_tab(page: VBoxContainer) -> void:
-	var hint := _label("EVERY SHADER VALUE OF THIS PLANET TYPE. SAVED IN PRESETS.")
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.modulate.a = 0.6
-	page.add_child(hint)
-	page.add_child(_button("RESET ALL", func() -> void:
-		params.overrides.clear()
-		_apply()
-		_rebuild_tune()))
-	_tune_box = VBoxContainer.new()
-	_tune_box.add_theme_constant_override("separation", 1)
-	page.add_child(_tune_box)
-
-
-func _build_export_tab(page: VBoxContainer) -> void:
-	_output = OptionButton.new()
-	_output.fit_to_longest_item = false # 4.7 sizes items at the popup's 2x font
-	_output.focus_mode = Control.FOCUS_NONE
-	for o in OUTPUT_NAMES:
-		_output.add_item(OUTPUT_NAMES[o], o)
-	_output.item_selected.connect(func(_i: int) -> void:
-		_update_output_rows()
-		_save_settings())
-	_section(page, "OUTPUT:", _output)
-
-	_cols = _number("10")
-	_rows = _number("6")
-	_margin = _number("0")
-	_grid_row = _hbox([_label("COLS"), _cols, _label("ROWS"), _rows, _label("GAP"), _margin])
-	page.add_child(_grid_row)
-	_gif_frames = _number("60")
-	_gif_seconds = _number("3")
-	_gif_row = _hbox([_label("FRAMES"), _gif_frames, _label("SECONDS"), _gif_seconds])
-	page.add_child(_gif_row)
-	var arkerion_hint := _label("50 X 3 FRAMES, NO GAP: WHAT ARKERION LOADS AS PLANET_<ID>.PNG.")
-	arkerion_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	arkerion_hint.modulate.a = 0.6
-	arkerion_hint.name = "ArkerionHint"
-	page.add_child(arkerion_hint)
-
-	page.add_child(_label("FOLDER:"))
-	_folder_label = Label.new()
-	_folder_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	_folder_label.modulate.a = 0.8
-	page.add_child(_folder_label)
-	page.add_child(_hbox([
-		_button("CHOOSE", _choose_folder),
-		_button("OPEN", func() -> void:
-			DirAccess.make_dir_recursive_absolute(export_folder)
-			OS.shell_open(export_folder)),
-	]))
-
-	_name = LineEdit.new()
-	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_name.tooltip_text = "{n} = number, {seed}, {type}"
-	_name.text_changed.connect(func(_t: String) -> void: _save_settings())
-	_index = _number("21")
-	_section(page, "NAME:  {N} {SEED} {TYPE}", _hbox([_name, _label("N"), _index]))
-
-	_export_button = _button("EXPORT", export_current)
-	page.add_child(_export_button)
-	_count = _number("10")
-	_batch_button = _button("EXPORT BATCH", export_batch)
-	page.add_child(_hbox([_label("BATCH"), _count, _batch_button]))
-	var batch_hint := _label("NEXT SEEDS, SAME SETTINGS. BAD SEEDS ARE SKIPPED.")
-	batch_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	batch_hint.modulate.a = 0.6
-	page.add_child(batch_hint)
-
-	page.add_child(_label("PRESET:"))
-	page.add_child(_hbox([_button("SAVE", _choose_save_preset), _button("LOAD", _choose_load_preset)]))
-
-	_name.text = _setting("name", "planet_{n}")
-	_output.select(_output.get_item_index(int(_setting("output", Output.ARKERION_SHEET))))
-	_update_output_rows()
-	_update_folder_label()
-
-
-func _update_output_rows() -> void:
-	var o := _output.get_selected_id()
-	_grid_row.visible = o == Output.GRID_SHEET
-	_gif_row.visible = o == Output.GIF
-	_tabs[2].get_child(0).get_node("ArkerionHint").visible = o == Output.ARKERION_SHEET
+## Switches between PLANET and GALAXY mode.
+func set_mode(new_mode: int) -> void:
+	mode = new_mode
+	for i in _mode_buttons.size():
+		_mode_buttons[i].set_pressed_no_signal(i == mode)
+	var planet := mode == Mode.PLANET
+	_left_planet.visible = planet
+	_center_planet.visible = planet
+	_insp_planet.visible = planet
+	_left_galaxy.visible = not planet
+	_center_galaxy.visible = not planet
+	_insp_galaxy.visible = not planet
+	if planet:
+		refresh_enemies()
+		_status.text = "PLANET MODE. DRAG ON THE PLANET TO MOVE THE LIGHT."
+	else:
+		refresh_galaxy()
 
 
 func _on_resized() -> void:
@@ -545,79 +995,22 @@ func _layout_preview() -> void:
 		return
 	var frame := Vector2(gen.frame_size(params))
 	var area := _preview_area.size
-	var s: float = max(1.0, floor(min(area.x / frame.x, area.y / frame.y)))
+	# Whole screen pixels per planet pixel: half steps are crisp on a 2x window.
+	var screen_factor: float = max(1.0, round(float(get_window().size.x) / BASE_SIZE.x))
+	var s: float = max(1.0, floor(min(area.x / frame.x, area.y / frame.y) * screen_factor) / screen_factor)
 	if area.x < frame.x or area.y < frame.y:
 		s = min(area.x / frame.x, area.y / frame.y)
 	_preview.size = frame * s
 	_preview.position = ((area - _preview.size) * 0.5).floor()
 
 
-# --- small UI helpers --------------------------------------------------------
-
-func _label(text: String, fixed := false) -> Label:
-	var l := Label.new()
-	l.text = text
-	if fixed:
-		l.custom_minimum_size.x = 120
-	return l
-
-
-func _section(page: VBoxContainer, title: String, control: Control) -> void:
-	page.add_child(_label(title))
-	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	page.add_child(control)
-
-
-func _hbox(controls: Array) -> HBoxContainer:
-	var box := HBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
-	for c in controls:
-		if c is Button or c is LineEdit or c is HSlider:
-			c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		box.add_child(c)
-	return box
-
-
-func _button(text: String, on_pressed: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
-	b.pressed.connect(on_pressed)
-	return b
-
-
-## An ON/OFF button like the original Dither switch.
-func _toggle(on: bool, on_toggled: Callable) -> Button:
-	var b := Button.new()
-	b.toggle_mode = true
-	b.focus_mode = Control.FOCUS_NONE
-	b.button_pressed = on
-	b.text = "ON" if on else "OFF"
-	b.toggled.connect(func(pressed: bool) -> void:
-		b.text = "ON" if pressed else "OFF"
-		on_toggled.call(pressed))
-	return b
-
-
-func _number(text: String) -> LineEdit:
-	var e := LineEdit.new()
-	e.text = text
-	e.custom_minimum_size.x = 44
-	return e
-
-
-func _box(color: Color) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = color
-	return s
-
-
 # =============================================================================
-# Generator, seed, preview
+# PLANET mode
 # =============================================================================
 
-func _select_generator(index: int) -> void:
-	_type.select(index)
+## Shows planet type `index` with the current seed.
+func select_type(index: int) -> void:
+	_show_type_button(index)
 	gen = generators[index]
 	params = gen.make_params(int(_seed.text))
 	params.size_px = clampi(int(_pixels.text), 12, 5000)
@@ -629,6 +1022,32 @@ func _select_generator(index: int) -> void:
 	_rebuild_planet()
 
 
+## Presses the type's button and unfolds its group if it was folded.
+func _show_type_button(index: int) -> void:
+	for i in _type_buttons.size():
+		_type_buttons[i].set_pressed_no_signal(i == index)
+	if index >= 0 and index < _type_buttons.size():
+		var sec := _type_buttons[index].get_parent() as VBoxContainer
+		if not sec.visible:
+			_fold(sec, true)
+
+
+## The index of the planet type on show.
+func selected_type() -> int:
+	return generators.find(gen)
+
+
+## Switches an extra layer ("halo" or "rings") on or off for the current planet.
+func set_extra(extra: String, on: bool) -> void:
+	if params.extras.has(extra) == on:
+		return
+	if on:
+		params.extras.append(extra)
+	else:
+		params.extras.remove_at(params.extras.find(extra))
+	_rebuild_planet()
+
+
 ## (Re)creates the preview node and every control that depends on the generator.
 func _rebuild_planet() -> void:
 	if planet_node:
@@ -637,6 +1056,11 @@ func _rebuild_planet() -> void:
 	planet_node.position = gen.frame_origin(params)
 	_viewport.size = gen.frame_size(params)
 	_viewport.add_child(planet_node)
+	for extra in _extra_buttons:
+		var b: Button = _extra_buttons[extra]
+		var supported: bool = gen.has_method("supports_extra") and gen.supports_extra(StringName(extra))
+		b.disabled = not supported
+		b.set_pressed_no_signal(supported and params.extras.has(extra))
 	_rebuild_colors()
 	_rebuild_layers()
 	_rebuild_tune()
@@ -683,6 +1107,23 @@ func _on_preview_input(event: InputEvent) -> void:
 		_color_popup.hide()
 
 
+## Shows `p` in PLANET mode (its colours are kept, so SEED PALETTE goes off).
+func _open_params(p: PixelGenParams, rebuild := true) -> void:
+	gen = PixelGenRegistry.find(p.generator_id)
+	_show_type_button(generators.find(gen))
+	params = p
+	_seed.text = str(params.random_seed)
+	_pixels.text = str(params.size_px)
+	_rotation.set_value_no_signal(params.rotation)
+	_dither.set_pressed_no_signal(params.dither)
+	_dither.text = "ON" if params.dither else "OFF"
+	_from_seed.set_pressed_no_signal(false)
+	_from_seed.text = "SEED PALETTE: OFF"
+	palette_from_seed = false
+	if rebuild:
+		_rebuild_planet()
+
+
 # --- colours ------------------------------------------------------------------
 
 func _current_colors() -> PackedColorArray:
@@ -701,14 +1142,11 @@ func _rebuild_colors() -> void:
 	var colors := _current_colors()
 	for i in colors.size():
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(22, 16)
+		b.custom_minimum_size = Vector2(30, 24)
 		b.focus_mode = Control.FOCUS_NONE
 		b.tooltip_text = "#" + colors[i].to_html(false)
-		for state in ["normal", "hover", "pressed"]:
-			var box := _box(colors[i])
-			box.border_color = Color.WHITE if state == "hover" else Color.BLACK
-			box.set_border_width_all(1)
-			b.add_theme_stylebox_override(state, box)
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			b.add_theme_stylebox_override(state, _swatch_box(colors[i], Color.WHITE if state == "hover" else Color(0, 0, 0, 0.8)))
 		b.pressed.connect(_edit_color.bind(i, b))
 		_color_flow.add_child(b)
 
@@ -728,7 +1166,7 @@ func _on_picker_color_changed(color: Color) -> void:
 	params.colors = colors
 	_apply()
 	var b := _color_flow.get_child(_editing_color) as Button
-	for state in ["normal", "hover", "pressed"]:
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		(b.get_theme_stylebox(state) as StyleBoxFlat).bg_color = color
 
 
@@ -760,10 +1198,9 @@ func _rebuild_layers() -> void:
 		b.text = layer_name.to_upper()
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = "Show or hide this layer"
 		b.button_pressed = not params.hidden_layers.has(layer_name)
-		b.modulate.a = 1.0 if b.button_pressed else 0.4
 		b.toggled.connect(func(on: bool) -> void:
-			b.modulate.a = 1.0 if on else 0.4
 			if on:
 				params.hidden_layers.remove_at(params.hidden_layers.find(layer_name))
 			else:
@@ -784,374 +1221,177 @@ func _rebuild_tune() -> void:
 		if layer_name != last_layer:
 			last_layer = layer_name
 			var header := _label(layer_name.to_upper())
-			header.add_theme_color_override("font_color", Color(1, 0.85, 0.4))
+			header.add_theme_color_override("font_color", ACCENT)
 			_tune_box.add_child(header)
-		var value = params.overrides.get(key, d["default"])
-		var row := _tune_row(key, d, value)
+		var row := _tune_row(key, d, params.overrides.get(key, d["default"]))
 		if row:
 			_tune_box.add_child(row)
 
 
 func _tune_row(key: String, d: Dictionary, value: Variant) -> Control:
-	var title := _label(key.get_slice("/", 1).to_lower().replace("_", " "))
-	title.custom_minimum_size.x = 130
-	title.clip_text = true
+	var title := key.get_slice("/", 1).to_lower().replace("_", " ")
 	var set_value := func(v: Variant) -> void:
 		params.set(PixelGenParams.TUNING_PREFIX + key, v)
 		_apply()
 	match d.type:
 		TYPE_BOOL:
-			return _hbox([title, _toggle(bool(value), set_value)])
+			return _row(title, _toggle(bool(value), set_value))
 		TYPE_INT, TYPE_FLOAT:
 			if d.hint == PROPERTY_HINT_RANGE:
 				var parts: PackedStringArray = d.hint_string.split(",")
-				var slider := HSlider.new()
-				slider.min_value = float(parts[0])
-				slider.max_value = float(parts[1])
-				slider.step = 1.0 if d.type == TYPE_INT else (float(parts[2]) if parts.size() > 2 else 0.001)
-				slider.focus_mode = Control.FOCUS_NONE
-				slider.value = float(value)
-				var shown := _label(_fmt(value, d.type))
-				shown.custom_minimum_size.x = 64
-				shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-				slider.value_changed.connect(func(v: float) -> void:
-					shown.text = _fmt(v, d.type)
+				var step := 1.0 if d.type == TYPE_INT else (float(parts[2]) if parts.size() > 2 else 0.001)
+				return _slider_row(title, float(parts[0]), float(parts[1]), step, float(value), func(v: float) -> void:
 					set_value.call(int(v) if d.type == TYPE_INT else v))
-				var row := _hbox([title, slider, shown])
-				shown.size_flags_horizontal = Control.SIZE_FILL
-				slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-				return row
 			var edit := _number(_fmt(value, d.type))
-			edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			edit.text_submitted.connect(func(t: String) -> void:
 				set_value.call(int(t) if d.type == TYPE_INT else float(t)))
-			return _hbox([title, edit])
+			return _row(title, edit)
 	return null
 
 
-func _fmt(v: Variant, type: int) -> String:
-	return str(int(v)) if type == TYPE_INT else ("%.3f" % float(v)).rstrip("0").rstrip(".")
-
-
 # =============================================================================
-# Export, batch, presets
+# Enemies (shown under the planet; settings in the ENEMIES section)
 # =============================================================================
 
-func _make_asset(file_name: String) -> PixelGenAsset:
-	var asset := PixelGenAsset.new()
-	asset.params = params.duplicate(true)
-	asset.file_name = file_name
-	match _output.get_selected_id():
-		Output.ARKERION_SHEET:
-			asset.kind = PixelGenAsset.Kind.SHEET
-			asset.layout = PixelGenSheetLayout.arkerion_planet()
-		Output.GRID_SHEET:
-			asset.kind = PixelGenAsset.Kind.SHEET
-			asset.layout = PixelGenSheetLayout.grid(max(1, int(_cols.text)), max(1, int(_rows.text)), max(0, int(_margin.text)))
-		Output.PNG:
-			asset.kind = PixelGenAsset.Kind.PNG
-		Output.GIF:
-			asset.kind = PixelGenAsset.Kind.GIF
-			asset.gif_frames = max(2, int(_gif_frames.text))
-			asset.gif_frame_delay = max(0.01, float(_gif_seconds.text)) / asset.gif_frames
-	return asset
-
-
-func _file_name(n: int, random_seed: int) -> String:
-	return _name.text.format({"n": n, "seed": random_seed, "type": String(gen.get_id()).get_slice(".", 1)})
-
-
-## Exports the current planet. Returns the files written.
-func export_current() -> PackedStringArray:
-	if busy:
-		return PackedStringArray()
-	var asset := _make_asset(_file_name(int(_index.text), params.random_seed))
-	_set_busy(true, "EXPORTING %s…" % asset.output_file())
-	var result := await PixelGenExporter.render(baker, asset)
-	var files := PackedStringArray()
-	if result.has("error"):
-		_status.text = "NOT EXPORTED: " + result.error
-	elif result.is_empty():
-		_status.text = "CANCELLED."
-	elif OS.has_feature("web"):
-		var bytes: PackedByteArray = result.gif if result.has("gif") else result.image.save_png_to_buffer()
-		JavaScriptBridge.download_buffer(bytes, asset.output_file(), "image/gif" if result.has("gif") else "image/png")
-		_status.text = "DOWNLOADED %s" % asset.output_file()
+## Points the app at a folder of enemy sprites; "" = the built-in library.
+## A picked subfolder like ".../enemies/regular_enemy" means its parent.
+## Returns the number of designs found.
+func set_enemy_folder(folder: String) -> int:
+	enemy_folder = folder
+	var path := folder if not folder.is_empty() else BUILT_IN_ENEMIES
+	var found := library.scan(path)
+	if found == 0 and not folder.is_empty() and library.scan(folder.get_base_dir()) > 0:
+		folder = folder.get_base_dir()
+		enemy_folder = folder
+		found = library.ids.size()
+	if found == 0:
+		library.ids = PackedStringArray()
+		_enemy_folder_label.text = "NONE FOUND"
+	elif folder.is_empty():
+		_enemy_folder_label.text = "BUILT-IN · %d" % found
 	else:
-		files = PixelGenExporter.save(asset, result, export_folder)
-		_status.text = ("SAVED %s + PRESET" % asset.output_file()) if not files.is_empty() else "COULD NOT WRITE TO THE FOLDER."
-	_set_busy(false)
-	if not files.is_empty() and reveal_exports:
-		OS.shell_show_in_file_manager(files[0])
+		_enemy_folder_label.text = "%s · %d" % [folder.get_file().to_upper(), found]
+	_enemy_folder_label.tooltip_text = (folder if not folder.is_empty() else "Built-in copy of Arkerion's enemies") + " (%d designs)" % found
+	_new_roster()
+	return found
+
+
+func _new_roster() -> void:
+	var r := PixelGenEnemyRoster.pick(library, int(_enemy_seed.text)) if not library.ids.is_empty() else PixelGenEnemyRoster.new()
+	if roster:
+		for prop in ["recolor", "hue", "body_tint", "unify", "saturation", "brightness"]:
+			r.set(prop, roster.get(prop))
+	else:
+		r.unify = 0.7
+	set_roster(r)
+
+
+## Shows `r` under the planet and in the ENEMIES section.
+func set_roster(r: PixelGenEnemyRoster) -> void:
+	roster = r
+	for prop in _enemy_sliders:
+		var slider: HSlider = _enemy_sliders[prop]
+		slider.set_value_no_signal(roster.get(prop))
+		(slider.get_parent().get_child(2) as Label).text = _fmt(roster.get(prop), TYPE_FLOAT)
+	_enemy_recolor.set_pressed_no_signal(roster.recolor)
+	_enemy_recolor.text = "ON" if roster.recolor else "OFF"
+	refresh_enemies()
+
+
+func _queue_enemy_refresh() -> void:
+	_enemy_timer.start()
+
+
+## Renders the roster into the strip under the planet.
+func refresh_enemies() -> void:
+	if _enemy_strip == null or roster == null:
+		return
+	_enemy_empty_note.visible = library.ids.is_empty()
+	var hue_colour := Color.from_hsv(roster.hue, 0.8, 0.9)
+	(_enemy_sliders["hue"] as HSlider).add_theme_stylebox_override("slider", _box(hue_colour.darkened(0.3), 0, 3))
+	var slots := roster.slots()
+	while _enemy_cells.size() < ENEMY_SLOT_TITLES.size():
+		var index := _enemy_cells.size()
+		var rect := TextureRect.new()
+		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		rect.mouse_filter = Control.MOUSE_FILTER_STOP
+		rect.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+				swap_enemy(index, 1 if e.button_index == MOUSE_BUTTON_LEFT else -1))
+		_enemy_strip.add_child(rect)
+		_enemy_cells.append({"rect": rect})
+	for i in _enemy_cells.size():
+		var rect: TextureRect = _enemy_cells[i].rect
+		if i < slots.size() and library.has(slots[i][2]):
+			rect.texture = ImageTexture.create_from_image(roster.render(recolor_gen, slots[i][2]))
+			rect.tooltip_text = "%s: %s" % [ENEMY_SLOT_TITLES[i], slots[i][2]]
+		else:
+			rect.texture = null
+			rect.tooltip_text = ""
+	_layout_enemies()
+
+
+## Two rows: the 5 regulars on top, the 4 elites and the mini-boss (bigger) below.
+func _layout_enemies() -> void:
+	var n := _enemy_cells.size()
+	if n == 0:
+		return
+	var area := _enemy_strip.size
+	var gap := 8.0
+	var big: float = floor(min((area.x - gap * 4) / 5.0, (area.y - gap) * 0.58))
+	var small: float = floor(min((area.x - gap * 4) / 5.0, area.y - gap - big))
+	for i in n:
+		var s := small if i < 5 else big
+		var col := i if i < 5 else i - 5
+		var row_y := 0.0 if i < 5 else small + gap
+		var x0: float = floor((area.x - (s * 5 + gap * 4)) * 0.5)
+		var rect: TextureRect = _enemy_cells[i].rect
+		rect.size = Vector2(s, s)
+		rect.position = Vector2(x0 + col * (s + gap), row_y)
+
+
+## Swaps the design in slot `index` (0-4 regulars, 5-8 elites, 9 mini-boss).
+func swap_enemy(index: int, step := 1) -> void:
+	if library.ids.is_empty():
+		return
+	var kind := &"regular" if index < 5 else (&"elite" if index < 9 else &"mini_boss")
+	roster.swap(library, kind, index if index < 5 else (index - 5 if index < 9 else 0), step)
+	refresh_enemies()
+
+
+## Sets the enemy hue to the current planet's main colour.
+func match_planet_colour() -> void:
+	var sum := Vector2.ZERO
+	for c in _current_colors():
+		sum += Vector2(cos(TAU * c.h), sin(TAU * c.h)) * c.s * c.v
+	if sum.length() > 0.0001:
+		roster.hue = fposmod(sum.angle() / TAU, 1.0)
+		roster.recolor = true
+		set_roster(roster)
+
+
+## Writes the roster's sheets and its .roster.tres. Returns the paths written.
+func export_enemies() -> PackedStringArray:
+	if busy or library.ids.is_empty() or OS.has_feature("web"):
+		if library.ids.is_empty():
+			_status.text = "CHOOSE AN ENEMY FOLDER FIRST."
+		return PackedStringArray()
+	var name := _file_name(int(_index.text), params.random_seed)
+	var files := roster.export(recolor_gen, export_folder, name)
+	_status.text = ("SAVED %s ENEMIES (%d FILES)" % [name.to_upper(), files.size()]) if files.size() == 4 else "COULD NOT WRITE TO THE FOLDER."
 	return files
 
 
-## Exports Count planets from the next seeds with the current settings.
-func export_batch() -> Array[Dictionary]:
-	if busy or OS.has_feature("web"):
-		return []
-	var count: int = clampi(int(_count.text), 1, 500)
-	_set_busy(true, "EXPORTING %d…" % count)
-	var results := await PixelGenExporter.batch(baker, [gen.get_id()], _make_asset(""), export_folder,
-		params.random_seed, count, _name.text, int(_index.text), palette_from_seed)
-	var written := results.filter(func(r: Dictionary) -> bool: return not r.files.is_empty()).size()
-	var skipped := 0
-	for r in results:
-		skipped += r.skipped.size()
-	_status.text = "SAVED %d OF %d%s." % [written, count, (", SKIPPED %d BAD SEEDS" % skipped) if skipped else ""]
-	if not results.is_empty():
-		_index.text = str(int(_index.text) + results.size())
-	_set_busy(false)
-	if written and reveal_exports:
-		OS.shell_open(export_folder)
-	return results
-
-
-func _set_busy(on: bool, message := "") -> void:
-	busy = on
-	_export_button.disabled = on
-	_batch_button.disabled = on
-	_galaxy_button.disabled = on
-	_enemy_button.disabled = on
-	_progress.get_parent().visible = on
-	_progress.value = 0
-	if on:
-		_status.text = message
-
-
-func save_preset(path: String) -> Error:
-	if not path.ends_with(PRESET_EXT):
-		path = path.get_basename().trim_suffix(".pixelgen") + PRESET_EXT
-	var asset := _make_asset(path.get_file().trim_suffix(PRESET_EXT).get_basename())
-	var err := ResourceSaver.save(asset, path)
-	_status.text = ("SAVED PRESET %s" % path.get_file()) if err == OK else "COULD NOT SAVE THE PRESET."
-	return err
-
-
-func load_preset(path: String) -> bool:
-	var asset := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as PixelGenAsset
-	var g := PixelGenRegistry.find(asset.params.generator_id) if asset and asset.params else null
-	if g == null:
-		_status.text = "NOT A PIXELPLANETS PRESET."
-		return false
-	_open_params(asset.params.duplicate(true), false)
-	match asset.kind:
-		PixelGenAsset.Kind.PNG:
-			_output.select(_output.get_item_index(Output.PNG))
-		PixelGenAsset.Kind.GIF:
-			_output.select(_output.get_item_index(Output.GIF))
-			_gif_frames.text = str(asset.gif_frames)
-			_gif_seconds.text = str(snappedf(asset.gif_frames * asset.gif_frame_delay, 0.01))
-		PixelGenAsset.Kind.SHEET:
-			if asset.layout.arkerion_compatible:
-				_output.select(_output.get_item_index(Output.ARKERION_SHEET))
-			else:
-				_output.select(_output.get_item_index(Output.GRID_SHEET))
-				_cols.text = str(asset.layout.columns)
-				_rows.text = str(asset.layout.rows)
-				_margin.text = str(asset.layout.margin)
-	_update_output_rows()
-	if not asset.file_name.is_empty():
-		_name.text = asset.file_name
-	_status.text = "LOADED %s" % path.get_file()
-	return true
-
-
-## Shows `p` in the PLANET tab (its colours are kept, so FROM SEED goes off).
-func _open_params(p: PixelGenParams, rebuild := true) -> void:
-	gen = PixelGenRegistry.find(p.generator_id)
-	_type.select(generators.find(gen))
-	params = p
-	_seed.text = str(params.random_seed)
-	_pixels.text = str(params.size_px)
-	_rotation.set_value_no_signal(params.rotation)
-	_dither.set_pressed_no_signal(params.dither)
-	_dither.text = "ON" if params.dither else "OFF"
-	_from_seed.set_pressed_no_signal(false)
-	_from_seed.text = "OFF"
-	palette_from_seed = false
-	_rebuild_planet()
-
-
-func _choose_folder() -> void:
-	var d := _file_dialog(FileDialog.FILE_MODE_OPEN_DIR, "Export folder")
-	d.current_dir = export_folder
-	d.dir_selected.connect(func(dir: String) -> void:
-		export_folder = dir
-		_update_folder_label()
-		_save_settings())
-	d.popup_centered_ratio(0.6)
-
-
-func _choose_save_preset() -> void:
-	var d := _file_dialog(FileDialog.FILE_MODE_SAVE_FILE, "Save preset")
-	d.current_dir = export_folder
-	d.current_file = _file_name(int(_index.text), params.random_seed) + PRESET_EXT
-	d.file_selected.connect(func(path: String) -> void: save_preset(path))
-	d.popup_centered_ratio(0.6)
-
-
-func _choose_load_preset() -> void:
-	var d := _file_dialog(FileDialog.FILE_MODE_OPEN_FILE, "Load preset")
-	d.current_dir = export_folder
-	d.file_selected.connect(func(path: String) -> void: load_preset(path))
-	d.popup_centered_ratio(0.6)
-
-
-func _file_dialog(mode: FileDialog.FileMode, title: String, filter := "*.pixelgen.tres ; PixelPlanets preset") -> FileDialog:
-	var d := FileDialog.new()
-	d.file_mode = mode
-	d.access = FileDialog.ACCESS_FILESYSTEM
-	d.use_native_dialog = true
-	d.title = title
-	if mode != FileDialog.FILE_MODE_OPEN_DIR:
-		d.filters = PackedStringArray([filter])
-	d.visibility_changed.connect(func() -> void:
-		if not d.visible:
-			d.queue_free.call_deferred())
-	add_child(d)
-	return d
-
-
-func _update_folder_label() -> void:
-	_folder_label.text = export_folder.replace(OS.get_environment("HOME"), "~")
-
-
-# --- settings ---------------------------------------------------------------------
-
-var _settings := ConfigFile.new()
-
-
-func _load_settings() -> void:
-	if _settings.load(settings_path) == OK:
-		export_folder = _settings.get_value("export", "folder", export_folder)
-		palette_from_seed = _settings.get_value("planet", "palette_from_seed", palette_from_seed)
-		enemy_folder = _settings.get_value("enemies", "library", enemy_folder)
-
-
-func _setting(key: String, default: Variant) -> Variant:
-	return _settings.get_value("export", key, default)
-
-
-func _save_settings() -> void:
-	if _output == null or _name == null:
-		return
-	_settings.set_value("export", "folder", export_folder)
-	_settings.set_value("export", "output", _output.get_selected_id())
-	_settings.set_value("export", "name", _name.text)
-	_settings.set_value("planet", "palette_from_seed", palette_from_seed)
-	_settings.set_value("enemies", "library", enemy_folder)
-	_settings.save(settings_path)
-
-
 # =============================================================================
-# GALAXY tab
+# GALAXY mode
 # =============================================================================
-
-func _build_galaxy_tab(page: VBoxContainer) -> void:
-	var hint := _label("A WHOLE GALAXY FROM ONE SEED. CLICK A PLANET ON THE LEFT TO OPEN IT.")
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.modulate.a = 0.6
-	page.add_child(hint)
-
-	_galaxy_style_pick = OptionButton.new()
-	_galaxy_style_pick.fit_to_longest_item = false # 4.7 sizes items at the popup's 2x font
-	_galaxy_style_pick.focus_mode = Control.FOCUS_NONE
-	for st in _galaxy_styles:
-		_galaxy_style_pick.add_item(st.display_name.to_upper())
-	_galaxy_style_pick.item_selected.connect(func(i: int) -> void:
-		set_galaxy_style(_galaxy_styles[i].duplicate(true)))
-	_section(page, "STYLE:", _galaxy_style_pick)
-
-	_galaxy_seed = LineEdit.new()
-	_galaxy_seed.text_submitted.connect(func(_t: String) -> void: _on_galaxy_seed_changed())
-	_galaxy_seed.focus_exited.connect(_on_galaxy_seed_changed)
-	_section(page, "GALAXY SEED:", _hbox([_galaxy_seed, _button("RAND", func() -> void:
-		_galaxy_seed.text = str(randi() % 2147483647)
-		_on_galaxy_seed_changed())]))
-
-	_galaxy_count = _number("10")
-	_galaxy_count.text_submitted.connect(func(_t: String) -> void: refresh_galaxy())
-	_galaxy_count.focus_exited.connect(refresh_galaxy)
-	page.add_child(_hbox([_label("PLANETS", true), _galaxy_count]))
-
-	_galaxy_color = Button.new()
-	_galaxy_color.custom_minimum_size = Vector2(0, 16)
-	_galaxy_color.focus_mode = Control.FOCUS_NONE
-	_galaxy_color.pressed.connect(func() -> void:
-		_galaxy_color_popup.popup(Rect2i(Vector2i(_galaxy_color.get_screen_position()) + Vector2i(0, int(_galaxy_color.size.y)), Vector2i.ZERO)))
-	page.add_child(_hbox([_label("COLOUR", true), _galaxy_color]))
-	_galaxy_color_popup = PopupPanel.new()
-	var picker := ColorPicker.new()
-	picker.edit_alpha = false
-	picker.color_changed.connect(func(c: Color) -> void:
-		galaxy.color = c
-		_style_color_button()
-		refresh_galaxy())
-	_galaxy_color_popup.add_child(picker)
-	_galaxy_color_popup.about_to_popup.connect(func() -> void: picker.color = galaxy.color)
-	add_child(_galaxy_color_popup)
-
-	for spec in [["tint", "TINT", 1.0], ["hue_spread", "HUE SPREAD", 0.5], ["saturation", "SATURATION", 2.0], ["brightness", "BRIGHTNESS", 2.0]]:
-		var prop: String = spec[0]
-		var row := _slider_row(spec[1], 0.0, spec[2], 0.01, galaxy.get(prop), func(v: float) -> void:
-			galaxy.set(prop, v)
-			refresh_galaxy())
-		_galaxy_sliders[prop] = row.get_child(1)
-		page.add_child(row)
-
-	_galaxy_from_type = Button.new()
-	_galaxy_from_type.toggle_mode = true
-	_galaxy_from_type.focus_mode = Control.FOCUS_NONE
-	_galaxy_from_type.toggled.connect(func(on: bool) -> void:
-		_galaxy_from_type.text = "TYPE COLOURS" if on else "SEED COLOURS"
-		galaxy.start_from_type_colors = on
-		refresh_galaxy())
-	page.add_child(_hbox([_label("START FROM", true), _galaxy_from_type]))
-
-	page.add_child(_label("PLANET TYPES (HOW OFTEN):"))
-	_galaxy_types = VBoxContainer.new()
-	_galaxy_types.add_theme_constant_override("separation", 1)
-	page.add_child(_galaxy_types)
-
-	_galaxy_enemies = _toggle(true, func(_on: bool) -> void: pass)
-	_galaxy_enemies.tooltip_text = "Also export each planet's enemies (needs an enemy folder in the ENEMY tab)"
-	page.add_child(_hbox([_label("ENEMIES TOO", true), _galaxy_enemies]))
-	_galaxy_button = _button("EXPORT GALAXY", export_galaxy)
-	page.add_child(_galaxy_button)
-	var export_hint := _label("USES THE EXPORT TAB: OUTPUT, FOLDER, NAME, AND N FOR THE FIRST PLANET.")
-	export_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	export_hint.modulate.a = 0.6
-	page.add_child(export_hint)
-	page.add_child(_label("STYLE FILE:"))
-	page.add_child(_hbox([_button("SAVE", _choose_save_style), _button("LOAD", _choose_load_style)]))
-	_sync_galaxy_controls()
-
-
-func _slider_row(title_text: String, min_value: float, max_value: float, step: float, value: float, on_change: Callable) -> HBoxContainer:
-	var title := _label(title_text)
-	title.custom_minimum_size.x = 130
-	title.clip_text = true
-	var slider := HSlider.new()
-	slider.min_value = min_value
-	slider.max_value = max_value
-	slider.step = step
-	slider.focus_mode = Control.FOCUS_NONE
-	slider.value = value
-	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var shown := _label(_fmt(value, TYPE_INT if step >= 1.0 else TYPE_FLOAT))
-	shown.custom_minimum_size.x = 64
-	shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	slider.value_changed.connect(func(v: float) -> void:
-		shown.text = _fmt(v, TYPE_INT if step >= 1.0 else TYPE_FLOAT)
-		on_change.call(v))
-	var row := _hbox([title, slider, shown])
-	shown.size_flags_horizontal = Control.SIZE_FILL
-	return row
-
 
 func set_galaxy_style(style: PixelGenGalaxyStyle) -> void:
 	galaxy = style
+	for i in _style_buttons.size():
+		_style_buttons[i].set_pressed_no_signal(_galaxy_styles[i].display_name == style.display_name)
 	_sync_galaxy_controls()
 	refresh_galaxy()
 
@@ -1168,7 +1408,13 @@ func _sync_galaxy_controls() -> void:
 	_galaxy_from_type.text = "TYPE COLOURS" if galaxy.start_from_type_colors else "SEED COLOURS"
 	for c in _galaxy_types.get_children():
 		c.queue_free()
+	var last_group := &"-"
 	for g in generators:
+		if g.get_group() != last_group:
+			last_group = g.get_group()
+			var header := _label(String(PixelGenRegistry.PLANET_GROUPS.get(last_group, "Other")).to_upper())
+			header.add_theme_color_override("font_color", ACCENT)
+			_galaxy_types.add_child(header)
 		var id := g.get_id()
 		var weight := 0.0
 		for key in galaxy.planet_types:
@@ -1180,15 +1426,12 @@ func _sync_galaxy_controls() -> void:
 					galaxy.planet_types.erase(key)
 			if v > 0:
 				galaxy.planet_types[String(id)] = v
-			refresh_galaxy()))
+			refresh_galaxy(), 110))
 
 
 func _style_color_button() -> void:
-	for state in ["normal", "hover", "pressed"]:
-		var box := _box(galaxy.color)
-		box.border_color = Color.WHITE if state == "hover" else Color.BLACK
-		box.set_border_width_all(1)
-		_galaxy_color.add_theme_stylebox_override(state, box)
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		_galaxy_color.add_theme_stylebox_override(state, _swatch_box(galaxy.color, Color.WHITE if state == "hover" else Color.BLACK))
 
 
 func _on_galaxy_seed_changed() -> void:
@@ -1197,8 +1440,8 @@ func _on_galaxy_seed_changed() -> void:
 		refresh_galaxy()
 
 
-## Works out the galaxy's planets again and updates the grid. Calls made while
-## it is busy are merged into one more pass, so dragging a slider stays smooth.
+## Works out the galaxy's planets (and their enemies) again and updates the
+## cards. Calls made while it is busy are merged into one more pass.
 func refresh_galaxy() -> void:
 	_galaxy_dirty = true
 	if _galaxy_running or galaxy == null:
@@ -1211,38 +1454,22 @@ func refresh_galaxy() -> void:
 		var result := await PixelGenExporter.galaxy_planets(_galaxy_baker, galaxy, count, size_px)
 		if _galaxy_dirty or result.is_empty():
 			continue
+		_galaxy_rosters = galaxy.enemy_rosters(library, result.params.size()) if not library.ids.is_empty() else []
 		_show_galaxy(result.params)
 	_galaxy_running = false
-	_status.text = "%d PLANETS. CLICK ONE TO OPEN IT." % _galaxy_params.size() if not _galaxy_params.is_empty() \
-		else "THIS STYLE HAS NO PLANET TYPES."
+	if mode == Mode.GALAXY:
+		_status.text = ("%d PLANETS. CLICK A CARD TO SELECT IT, DOUBLE-CLICK TO OPEN IT." % _galaxy_params.size()) \
+			if not _galaxy_params.is_empty() else "THIS STYLE HAS NO PLANET TYPES."
 
 
 func _show_galaxy(list: Array[PixelGenParams]) -> void:
 	_galaxy_params = list
 	while _galaxy_cells.size() > list.size():
 		var cell: Dictionary = _galaxy_cells.pop_back()
-		cell.rect.queue_free()
+		cell.card.queue_free()
 		cell.viewport.queue_free()
 	while _galaxy_cells.size() < list.size():
-		var index := _galaxy_cells.size()
-		var vp := SubViewport.new()
-		vp.transparent_bg = true
-		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-		add_child(vp)
-		var rect := TextureRect.new()
-		rect.texture = vp.get_texture()
-		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		rect.mouse_filter = Control.MOUSE_FILTER_STOP
-		rect.gui_input.connect(func(e: InputEvent) -> void:
-			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-				open_galaxy_planet(index))
-		var number := _label("")
-		number.modulate.a = 0.7
-		rect.add_child(number)
-		_galaxy_grid.add_child(rect)
-		_galaxy_cells.append({"viewport": vp, "rect": rect, "label": number, "node": null, "gen": null})
+		_galaxy_cells.append(_make_galaxy_card(_galaxy_cells.size()))
 	for i in list.size():
 		var p := list[i]
 		var g := PixelGenRegistry.find(p.generator_id)
@@ -1258,27 +1485,110 @@ func _show_galaxy(list: Array[PixelGenParams]) -> void:
 		cell.viewport.size = g.frame_size(p)
 		cell.node.position = g.frame_origin(p)
 		cell.label.text = str(int(_index.text) + i)
-		cell.rect.tooltip_text = "%s  SEED %d" % [g.get_display_name().to_upper(), p.random_seed]
+		cell.card.tooltip_text = "%s · SEED %d" % [g.get_display_name().to_upper(), p.random_seed]
+		var minis: HBoxContainer = cell.enemies
+		for c in minis.get_children():
+			c.queue_free()
+		if i < _galaxy_rosters.size():
+			var r := _galaxy_rosters[i]
+			for id in r.regular:
+				if library.has(id):
+					var t := TextureRect.new()
+					t.texture = ImageTexture.create_from_image(r.render(recolor_gen, id))
+					t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+					t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+					t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+					t.custom_minimum_size = Vector2(22, 22)
+					t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					minis.add_child(t)
+	_galaxy_selected = clampi(_galaxy_selected, 0, max(0, list.size() - 1))
 	_layout_galaxy()
+	_select_galaxy_card(_galaxy_selected)
+
+
+func _make_galaxy_card(index: int) -> Dictionary:
+	var vp := SubViewport.new()
+	vp.transparent_bg = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	var card := Panel.new()
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.double_click:
+				open_galaxy_planet(index)
+			else:
+				_select_galaxy_card(index))
+	_galaxy_grid.add_child(card)
+	var rect := TextureRect.new()
+	rect.texture = vp.get_texture()
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(rect)
+	var number := _label("", true)
+	number.position = Vector2(6, 2)
+	card.add_child(number)
+	var minis := HBoxContainer.new()
+	minis.add_theme_constant_override("separation", 2)
+	minis.alignment = BoxContainer.ALIGNMENT_CENTER
+	minis.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(minis)
+	return {"viewport": vp, "card": card, "rect": rect, "label": number, "enemies": minis, "node": null, "gen": null}
 
 
 func _layout_galaxy() -> void:
 	var n := _galaxy_cells.size()
 	if n == 0:
 		return
-	var area := _preview_area.size
+	var area := _galaxy_grid.size
 	var cols: int = clampi(ceili(sqrt(n * area.x / max(area.y, 1.0))), 1, n)
 	var rows := ceili(float(n) / cols)
-	var cell: float = floor(min(area.x / cols, area.y / rows))
-	var offset := ((area - Vector2(cols, rows) * cell) * 0.5).floor()
+	var cell: Vector2 = Vector2(floor(area.x / cols), floor(area.y / rows))
 	for i in n:
-		var rect: TextureRect = _galaxy_cells[i].rect
-		rect.position = offset + Vector2(i % cols, i / cols) * cell + Vector2(2, 2)
-		rect.size = Vector2(cell - 4, cell - 4)
+		var c: Dictionary = _galaxy_cells[i]
+		var card: Panel = c.card
+		card.position = Vector2(i % cols, i / cols) * cell + Vector2(4, 4)
+		card.size = cell - Vector2(8, 8)
+		var has_enemies := (c.enemies as HBoxContainer).get_child_count() > 0
+		var strip_h := 28.0 if has_enemies else 0.0
+		(c.rect as TextureRect).position = Vector2(6, 20)
+		(c.rect as TextureRect).size = card.size - Vector2(12, 26 + strip_h)
+		(c.enemies as HBoxContainer).position = Vector2(0, card.size.y - strip_h - 2)
+		(c.enemies as HBoxContainer).size = Vector2(card.size.x, strip_h)
 
 
-## Opens planet `index` of the galaxy in the PLANET tab, numbered so that EXPORT
-## writes it under the same name the galaxy export would use.
+func _select_galaxy_card(index: int) -> void:
+	if index >= _galaxy_cells.size():
+		return
+	_galaxy_selected = index
+	for i in _galaxy_cells.size():
+		var style := _box(Color(1, 1, 1, 0.06))
+		if i == index:
+			style.border_color = ACCENT
+			style.set_border_width_all(2)
+		(_galaxy_cells[i].card as Panel).add_theme_stylebox_override("panel", style)
+	var p := _galaxy_params[index]
+	var g := PixelGenRegistry.find(p.generator_id)
+	_selected_title.text = "PLANET %d\n%s · SEED %d" % [int(_index.text) + index, g.get_display_name().to_upper(), p.random_seed]
+	for c in _selected_enemies.get_children():
+		c.queue_free()
+	if index < _galaxy_rosters.size():
+		var r := _galaxy_rosters[index]
+		for slot in r.slots():
+			if library.has(slot[2]):
+				var t := TextureRect.new()
+				t.texture = ImageTexture.create_from_image(r.render(recolor_gen, slot[2]))
+				t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				t.custom_minimum_size = Vector2(30, 30) if slot[0] == &"regular" else Vector2(36, 36)
+				_selected_enemies.add_child(t)
+
+
+## Opens planet `index` of the galaxy in PLANET mode, numbered so that an export
+## writes it under the same name the galaxy export would use; its enemies come too.
 func open_galaxy_planet(index: int) -> void:
 	if index >= _galaxy_params.size():
 		return
@@ -1286,21 +1596,21 @@ func open_galaxy_planet(index: int) -> void:
 	_open_params(_galaxy_params[index].duplicate(true))
 	if not library.ids.is_empty():
 		set_roster(galaxy.enemy_rosters(library, index + 1)[index])
-	show_tab(0)
-	_status.text = "PLANET %s OF THE GALAXY. EXPORT IT FROM THE EXPORT TAB." % _index.text
+	set_mode(Mode.PLANET)
+	_status.text = "PLANET %s OF THE GALAXY. EXPORT… WRITES IT AND ITS ENEMIES." % _index.text
 
 
-## Exports every planet of the galaxy plus its style file. Returns one entry per planet.
+## Exports every planet of the galaxy (and their enemies) plus the style file.
 func export_galaxy() -> Array[Dictionary]:
 	if busy or OS.has_feature("web"):
 		return []
 	var count: int = clampi(int(_galaxy_count.text), 1, 60)
 	_set_busy(true, "EXPORTING %d PLANETS…" % count)
-	var with_enemies := _galaxy_enemies.button_pressed and not library.ids.is_empty()
+	var with_enemies := _with_enemies.button_pressed and not library.ids.is_empty()
 	var results := await PixelGenExporter.batch_galaxy(baker, galaxy, _make_asset(""), export_folder,
 		count, _name.text, int(_index.text), library if with_enemies else null)
 	var written := results.filter(func(r: Dictionary) -> bool: return not r.files.is_empty()).size()
-	_status.text = "SAVED %d PLANETS%s + STYLE FILE." % [written, " WITH ENEMIES" if with_enemies else ""]
+	_report("SAVED %d PLANETS%s + STYLE FILE." % [written, " WITH ENEMIES" if with_enemies else ""])
 	_set_busy(false)
 	if written and reveal_exports:
 		OS.shell_open(export_folder)
@@ -1341,202 +1651,191 @@ func load_galaxy_style(path: String) -> bool:
 
 
 # =============================================================================
-# ENEMY tab
+# Export sheet, export, batch, presets
 # =============================================================================
 
-## Short enough to fit a grid cell; the full slot name is in the tooltip.
-const ENEMY_SLOT_NAMES := ["GRUNT", "SPREAD", "TANK", "THREAT", "SPICE", "ELITE1", "ELITE2", "ELITE3", "ELITE4", "MINI"]
-const ENEMY_SLOT_TITLES := ["Grunt", "Spreader", "Tank", "Threat", "Spice", "Elite 1", "Elite 2", "Elite 3", "Elite 4", "Mini-boss"]
+## Opens the export sheet for the current mode.
+func open_export() -> void:
+	var galaxy_mode := mode == Mode.GALAXY
+	_sheet_title.text = "EXPORT GALAXY (%d PLANETS)" % clampi(int(_galaxy_count.text), 1, 60) if galaxy_mode \
+		else "EXPORT %s" % gen.get_display_name().to_upper()
+	_batch_row.visible = not galaxy_mode
+	_with_enemies.disabled = library.ids.is_empty()
+	_sheet_status.text = "" if not library.ids.is_empty() else "No enemy designs: choose a folder under ENEMIES to export enemies too."
+	_update_folder_labels()
+	_sheet.visible = true
 
 
-func _build_enemy_tab(page: VBoxContainer) -> void:
-	var hint := _label("A PLANET'S ENEMIES, RECOLOURED FROM HAND-MADE DESIGNS. CLICK ONE ON THE LEFT TO SWAP IT (RIGHT-CLICK: BACK).")
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.modulate.a = 0.6
-	page.add_child(hint)
-
-	page.add_child(_label("ENEMY FOLDER:"))
-	_enemy_folder_label = Label.new()
-	_enemy_folder_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	_enemy_folder_label.modulate.a = 0.8
-	page.add_child(_enemy_folder_label)
-	page.add_child(_hbox([_button("CHOOSE", _choose_enemy_folder), _button("BUILT-IN", func() -> void:
-		set_enemy_folder("")
-		_save_settings())]))
-
-	_enemy_seed = LineEdit.new()
-	_enemy_seed.text = "1"
-	_enemy_seed.text_submitted.connect(func(_t: String) -> void: _new_roster())
-	_section(page, "ROSTER SEED:", _hbox([_enemy_seed, _button("RAND", func() -> void:
-		_enemy_seed.text = str(randi() % 2147483647)
-		_new_roster())]))
-
-	_enemy_recolor = _toggle(true, func(on: bool) -> void:
-		roster.recolor = on
-		_queue_enemy_refresh())
-	page.add_child(_hbox([_label("RECOLOUR", true), _enemy_recolor]))
-	_enemy_swatch = ColorRect.new()
-	_enemy_swatch.custom_minimum_size = Vector2(0, 10)
-	page.add_child(_enemy_swatch)
-	for spec in [["hue", "HUE", 1.0], ["body_tint", "METAL TINT", 1.0], ["unify", "UNIFY", 1.0], ["saturation", "SATURATION", 2.0], ["brightness", "BRIGHTNESS", 2.0]]:
-		var prop: String = spec[0]
-		var row := _slider_row(spec[1], 0.0, spec[2], 0.01, 0.0, func(v: float) -> void:
-			roster.set(prop, v)
-			_queue_enemy_refresh())
-		_enemy_sliders[prop] = row.get_child(1)
-		page.add_child(row)
-	page.add_child(_button("MATCH PLANET COLOUR", match_planet_colour))
-
-	_enemy_button = _button("EXPORT ENEMIES", export_enemies)
-	page.add_child(_enemy_button)
-	var export_hint := _label("WRITES <NAME>_REGULAR_ENEMY.PNG, _ELITE_ENEMY.PNG AND _MINI_BOSS.PNG WITH THE EXPORT TAB'S FOLDER AND NAME.")
-	export_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	export_hint.modulate.a = 0.6
-	page.add_child(export_hint)
-	page.add_child(_label("ROSTER FILE:"))
-	page.add_child(_hbox([_button("SAVE", _choose_save_roster), _button("LOAD", _choose_load_roster)]))
-
-	_enemy_timer = Timer.new()
-	_enemy_timer.one_shot = true
-	_enemy_timer.wait_time = 0.12
-	_enemy_timer.timeout.connect(refresh_enemies)
-	add_child(_enemy_timer)
-
-	set_enemy_folder(enemy_folder)
+func close_export() -> void:
+	_sheet.visible = false
 
 
-## Points the tab at a folder of enemy sprites; "" = the built-in library.
-## Returns the number of designs found.
-func set_enemy_folder(folder: String) -> int:
-	enemy_folder = folder
-	var path := folder if not folder.is_empty() else BUILT_IN_ENEMIES
-	var found := library.scan(path)
-	if found == 0:
-		library.ids = PackedStringArray()
-	if found == 0:
-		_enemy_folder_label.text = "NO DESIGNS FOUND. CHOOSE A FOLDER LIKE FINAL-SPACE/ASSETS/SPRITES/ENEMIES."
-	elif folder.is_empty():
-		_enemy_folder_label.text = "BUILT-IN (%d DESIGNS)" % found
+func _export_from_sheet() -> void:
+	if mode == Mode.GALAXY:
+		await export_galaxy()
+	elif clampi(int(_count.text), 1, 500) > 1:
+		await export_batch()
 	else:
-		_enemy_folder_label.text = "%s (%d DESIGNS)" % [folder.replace(OS.get_environment("HOME"), "~"), found]
-	_new_roster()
-	return found
+		var files := await export_current()
+		if not files.is_empty() and _with_enemies.button_pressed and not library.ids.is_empty():
+			var efiles := export_enemies()
+			_report("SAVED %s + PRESET%s" % [files[0].get_file().to_upper(), " + ENEMIES" if efiles.size() == 4 else ""])
 
 
-func _new_roster() -> void:
-	var r := PixelGenEnemyRoster.pick(library, int(_enemy_seed.text)) if not library.ids.is_empty() else PixelGenEnemyRoster.new()
-	if roster:
-		for prop in ["recolor", "hue", "body_tint", "unify", "saturation", "brightness"]:
-			r.set(prop, roster.get(prop))
-	else:
-		r.unify = 0.7
-	set_roster(r)
+func _update_output_rows() -> void:
+	var o := _output.get_selected_id()
+	_grid_row.visible = o == Output.GRID_SHEET
+	_gif_row.visible = o == Output.GIF
+	_arkerion_hint.visible = o == Output.ARKERION_SHEET
 
 
-## Shows `r` in the ENEMY tab.
-func set_roster(r: PixelGenEnemyRoster) -> void:
-	roster = r
-	for prop in _enemy_sliders:
-		var slider: HSlider = _enemy_sliders[prop]
-		slider.set_value_no_signal(roster.get(prop))
-		(slider.get_parent().get_child(2) as Label).text = _fmt(roster.get(prop), TYPE_FLOAT)
-	_enemy_recolor.set_pressed_no_signal(roster.recolor)
-	_enemy_recolor.text = "ON" if roster.recolor else "OFF"
-	refresh_enemies()
+func _make_asset(file_name: String) -> PixelGenAsset:
+	var asset := PixelGenAsset.new()
+	asset.params = params.duplicate(true)
+	asset.file_name = file_name
+	match _output.get_selected_id():
+		Output.ARKERION_SHEET:
+			asset.kind = PixelGenAsset.Kind.SHEET
+			asset.layout = PixelGenSheetLayout.arkerion_planet()
+		Output.GRID_SHEET:
+			asset.kind = PixelGenAsset.Kind.SHEET
+			asset.layout = PixelGenSheetLayout.grid(max(1, int(_cols.text)), max(1, int(_rows.text)), max(0, int(_margin.text)))
+		Output.PNG:
+			asset.kind = PixelGenAsset.Kind.PNG
+		Output.GIF:
+			asset.kind = PixelGenAsset.Kind.GIF
+			asset.gif_frames = max(2, int(_gif_frames.text))
+			asset.gif_frame_delay = max(0.01, float(_gif_seconds.text)) / asset.gif_frames
+	return asset
 
 
-func _queue_enemy_refresh() -> void:
-	_enemy_swatch.color = Color.from_hsv(roster.hue, 0.8, 0.9)
-	_enemy_timer.start()
+func _file_name(n: int, random_seed: int) -> String:
+	return _name.text.format({"n": n, "seed": random_seed, "type": String(gen.get_id()).get_slice(".", 1)})
 
 
-## Renders the roster into the cells on the left.
-func refresh_enemies() -> void:
-	if _enemy_grid == null or roster == null:
-		return
-	_enemy_swatch.color = Color.from_hsv(roster.hue, 0.8, 0.9)
-	_enemy_empty_note.visible = library.ids.is_empty()
-	var slots := roster.slots()
-	while _enemy_cells.size() < ENEMY_SLOT_NAMES.size():
-		var index := _enemy_cells.size()
-		var rect := TextureRect.new()
-		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		rect.mouse_filter = Control.MOUSE_FILTER_STOP
-		rect.gui_input.connect(func(e: InputEvent) -> void:
-			if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
-				swap_enemy(index, 1 if e.button_index == MOUSE_BUTTON_LEFT else -1))
-		var label := _label(ENEMY_SLOT_NAMES[index])
-		label.modulate.a = 0.7
-		rect.add_child(label)
-		_enemy_grid.add_child(rect)
-		_enemy_cells.append({"rect": rect, "label": label})
-	for i in _enemy_cells.size():
-		var rect: TextureRect = _enemy_cells[i].rect
-		if i < slots.size() and library.has(slots[i][2]):
-			rect.texture = ImageTexture.create_from_image(roster.render(recolor_gen, slots[i][2]))
-			rect.tooltip_text = "%s: %s" % [ENEMY_SLOT_TITLES[i], slots[i][2]]
-		else:
-			rect.texture = null
-			rect.tooltip_text = ""
-	_layout_enemies()
-	if _status and not library.ids.is_empty(): # _status doesn't exist yet while the tabs are being built
-		_status.text = "ROSTER: %d DESIGNS FROM %d. CLICK ONE TO SWAP IT." % [slots.size(), library.ids.size()]
+## Status for both the sheet and the bottom bar.
+func _report(text: String) -> void:
+	_status.text = text
+	_sheet_status.text = text
 
 
-func _layout_enemies() -> void:
-	var n := _enemy_cells.size()
-	if n == 0:
-		return
-	# An even grid like the galaxy view: regulars first, then elites and the mini-boss.
-	var area := _preview_area.size
-	var cols: int = clampi(ceili(sqrt(n * area.x / max(area.y, 1.0))), 1, n)
-	var rows := ceili(float(n) / cols)
-	var cell: float = floor(min(area.x / cols, area.y / rows))
-	var offset := ((area - Vector2(cols, rows) * cell) * 0.5).floor()
-	for i in n:
-		var rect: TextureRect = _enemy_cells[i].rect
-		rect.position = offset + Vector2(i % cols, i / cols) * cell + Vector2(2, 2)
-		rect.size = Vector2(cell - 4, cell - 4)
-		var label: Label = _enemy_cells[i].label
-		label.clip_text = true
-		label.size = Vector2(cell - 4, label.size.y)
-
-
-## Swaps the design in slot `index` (0-4 regulars, 5-8 elites, 9 mini-boss).
-func swap_enemy(index: int, step := 1) -> void:
-	if library.ids.is_empty():
-		return
-	var kind := &"regular" if index < 5 else (&"elite" if index < 9 else &"mini_boss")
-	roster.swap(library, kind, index if index < 5 else (index - 5 if index < 9 else 0), step)
-	refresh_enemies()
-
-
-## Sets the enemy hue to the current planet's main colour.
-func match_planet_colour() -> void:
-	var colors := _current_colors()
-	var sum := Vector2.ZERO
-	for c in colors:
-		sum += Vector2(cos(TAU * c.h), sin(TAU * c.h)) * c.s * c.v
-	if sum.length() > 0.0001:
-		roster.hue = fposmod(sum.angle() / TAU, 1.0)
-		roster.recolor = true
-		set_roster(roster)
-
-
-## Writes the roster's sheets and its .roster.tres. Returns the paths written.
-func export_enemies() -> PackedStringArray:
-	if busy or library.ids.is_empty() or OS.has_feature("web"):
-		if library.ids.is_empty():
-			_status.text = "CHOOSE AN ENEMY FOLDER FIRST."
+## Exports the current planet. Returns the files written.
+func export_current() -> PackedStringArray:
+	if busy:
 		return PackedStringArray()
-	var name := _file_name(int(_index.text), params.random_seed)
-	var files := roster.export(recolor_gen, export_folder, name)
-	_status.text = ("SAVED %s ENEMIES (%d FILES)" % [name.to_upper(), files.size()]) if files.size() == 4 else "COULD NOT WRITE TO THE FOLDER."
-	if files.size() == 4 and reveal_exports:
+	var asset := _make_asset(_file_name(int(_index.text), params.random_seed))
+	_set_busy(true, "EXPORTING %s…" % asset.output_file())
+	var result := await PixelGenExporter.render(baker, asset)
+	var files := PackedStringArray()
+	if result.has("error"):
+		_report("NOT EXPORTED: " + result.error)
+	elif result.is_empty():
+		_report("CANCELLED.")
+	elif OS.has_feature("web"):
+		var bytes: PackedByteArray = result.gif if result.has("gif") else result.image.save_png_to_buffer()
+		JavaScriptBridge.download_buffer(bytes, asset.output_file(), "image/gif" if result.has("gif") else "image/png")
+		_report("DOWNLOADED %s" % asset.output_file())
+	else:
+		files = PixelGenExporter.save(asset, result, export_folder)
+		_report(("SAVED %s + PRESET" % asset.output_file()) if not files.is_empty() else "COULD NOT WRITE TO THE FOLDER.")
+	_set_busy(false)
+	if not files.is_empty() and reveal_exports:
 		OS.shell_show_in_file_manager(files[0])
 	return files
+
+
+## Exports HOW MANY planets from this seed on with the current settings.
+func export_batch() -> Array[Dictionary]:
+	if busy or OS.has_feature("web"):
+		return []
+	var count: int = clampi(int(_count.text), 1, 500)
+	_set_busy(true, "EXPORTING %d…" % count)
+	var results := await PixelGenExporter.batch(baker, [gen.get_id()], _make_asset(""), export_folder,
+		params.random_seed, count, _name.text, int(_index.text), palette_from_seed)
+	var written := results.filter(func(r: Dictionary) -> bool: return not r.files.is_empty()).size()
+	var skipped := 0
+	for r in results:
+		skipped += r.skipped.size()
+	_report("SAVED %d OF %d%s." % [written, count, (", SKIPPED %d BAD SEEDS" % skipped) if skipped else ""])
+	if not results.is_empty():
+		_index.text = str(int(_index.text) + results.size())
+	_set_busy(false)
+	if written and reveal_exports:
+		OS.shell_open(export_folder)
+	return results
+
+
+func _set_busy(on: bool, message := "") -> void:
+	busy = on
+	_export_button.disabled = on
+	_progress.get_parent().visible = on
+	_progress.value = 0
+	if on:
+		_report(message)
+
+
+func save_preset(path: String) -> Error:
+	if not path.ends_with(PRESET_EXT):
+		path = path.get_basename().trim_suffix(".pixelgen") + PRESET_EXT
+	var asset := _make_asset(path.get_file().trim_suffix(PRESET_EXT).get_basename())
+	var err := ResourceSaver.save(asset, path)
+	_status.text = ("SAVED PRESET %s" % path.get_file()) if err == OK else "COULD NOT SAVE THE PRESET."
+	return err
+
+
+func load_preset(path: String) -> bool:
+	var asset := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as PixelGenAsset
+	var g := PixelGenRegistry.find(asset.params.generator_id) if asset and asset.params else null
+	if g == null:
+		_status.text = "NOT A PIXELPLANETS PRESET."
+		return false
+	_open_params(asset.params.duplicate(true), false)
+	match asset.kind:
+		PixelGenAsset.Kind.PNG:
+			_output.select(_output.get_item_index(Output.PNG))
+		PixelGenAsset.Kind.GIF:
+			_output.select(_output.get_item_index(Output.GIF))
+			_gif_frames.text = str(asset.gif_frames)
+			_gif_seconds.text = str(snappedf(asset.gif_frames * asset.gif_frame_delay, 0.01))
+		PixelGenAsset.Kind.SHEET:
+			if asset.layout.arkerion_compatible:
+				_output.select(_output.get_item_index(Output.ARKERION_SHEET))
+			else:
+				_output.select(_output.get_item_index(Output.GRID_SHEET))
+				_cols.text = str(asset.layout.columns)
+				_rows.text = str(asset.layout.rows)
+				_margin.text = str(asset.layout.margin)
+	_update_output_rows()
+	if not asset.file_name.is_empty():
+		_name.text = asset.file_name
+	_rebuild_planet()
+	_status.text = "LOADED %s" % path.get_file()
+	return true
+
+
+func _choose_folder() -> void:
+	var d := _file_dialog(FileDialog.FILE_MODE_OPEN_DIR, "Export folder")
+	d.current_dir = export_folder
+	d.dir_selected.connect(func(dir: String) -> void:
+		export_folder = dir
+		_update_folder_labels()
+		_save_settings())
+	d.popup_centered_ratio(0.6)
+
+
+func _choose_save_preset() -> void:
+	var d := _file_dialog(FileDialog.FILE_MODE_SAVE_FILE, "Save preset")
+	d.current_dir = export_folder
+	d.current_file = _file_name(int(_index.text), params.random_seed) + PRESET_EXT
+	d.file_selected.connect(func(path: String) -> void: save_preset(path))
+	d.popup_centered_ratio(0.6)
+
+
+func _choose_load_preset() -> void:
+	var d := _file_dialog(FileDialog.FILE_MODE_OPEN_FILE, "Load preset")
+	d.current_dir = export_folder
+	d.file_selected.connect(func(path: String) -> void: load_preset(path))
+	d.popup_centered_ratio(0.6)
 
 
 func _choose_enemy_folder() -> void:
@@ -1582,6 +1881,56 @@ func load_roster(path: String) -> bool:
 	return true
 
 
+func _file_dialog(file_mode: FileDialog.FileMode, title: String, filter := "*.pixelgen.tres ; PixelPlanets preset") -> FileDialog:
+	var d := FileDialog.new()
+	d.file_mode = file_mode
+	d.access = FileDialog.ACCESS_FILESYSTEM
+	d.use_native_dialog = true
+	d.title = title
+	if file_mode != FileDialog.FILE_MODE_OPEN_DIR:
+		d.filters = PackedStringArray([filter])
+	d.visibility_changed.connect(func() -> void:
+		if not d.visible:
+			d.queue_free.call_deferred())
+	add_child(d)
+	return d
+
+
+func _update_folder_labels() -> void:
+	var short := export_folder.replace(OS.get_environment("HOME"), "~")
+	_folder_button.text = short.to_upper()
+	_folder_button.tooltip_text = "Export folder: %s (click to change)" % export_folder
+	_sheet_folder.text = short.to_upper()
+	_sheet_folder.tooltip_text = export_folder
+
+
+# --- settings ---------------------------------------------------------------------
+
+var _settings := ConfigFile.new()
+
+
+func _load_settings() -> void:
+	if _settings.load(settings_path) == OK:
+		export_folder = _settings.get_value("export", "folder", export_folder)
+		palette_from_seed = _settings.get_value("planet", "palette_from_seed", palette_from_seed)
+		enemy_folder = _settings.get_value("enemies", "library", enemy_folder)
+
+
+func _setting(key: String, default: Variant) -> Variant:
+	return _settings.get_value("export", key, default)
+
+
+func _save_settings() -> void:
+	if _output == null or _name == null:
+		return
+	_settings.set_value("export", "folder", export_folder)
+	_settings.set_value("export", "output", _output.get_selected_id())
+	_settings.set_value("export", "name", _name.text)
+	_settings.set_value("planet", "palette_from_seed", palette_from_seed)
+	_settings.set_value("enemies", "library", enemy_folder)
+	_settings.save(settings_path)
+
+
 # =============================================================================
 # Self-test for exported builds:  PixelPlanets -- --selftest
 # =============================================================================
@@ -1602,10 +1951,10 @@ func _selftest() -> void:
 	check.call(generators.size() >= 12, "found %d generators in the build" % generators.size())
 	var win := DisplayServer.window_get_size()
 	var screen := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen()).size
-	check.call(win.x % 640 == 0 and win.y % 400 == 0 and win.x <= screen.x and win.y <= screen.y and win.x * 2 > screen.x,
-		"window %s is a whole multiple of 640x400 and fits the screen %s" % [win, screen])
+	check.call(win.x % BASE_SIZE.x == 0 and win.y % BASE_SIZE.y == 0 and win.x <= screen.x and win.y <= screen.y,
+		"window %s is a whole multiple of %s and fits the screen %s" % [win, BASE_SIZE, screen])
 	_seed.text = "1234567"
-	_select_generator(0)
+	select_type(0)
 	_output.select(_output.get_item_index(Output.ARKERION_SHEET))
 	_name.text = "planet_{n}"
 	_index.text = "21"
@@ -1617,7 +1966,7 @@ func _selftest() -> void:
 	files = await export_current()
 	check.call(files.size() == 2 and FileAccess.get_file_as_bytes(files[0]).slice(0, 6).get_string_from_ascii() == "GIF89a", "GIF written")
 	check.call(save_preset(dir.path_join("saved" + PRESET_EXT)) == OK and load_preset(dir.path_join("saved" + PRESET_EXT)), "preset saves and loads")
-	_select_generator(generators.find(PixelGenRegistry.find(&"planet.asteroid")))
+	select_type(generators.find(PixelGenRegistry.find(&"planet.asteroid")))
 	_output.select(_output.get_item_index(Output.PNG))
 	_seed.text = "5003"
 	_on_seed_changed()
@@ -1626,7 +1975,7 @@ func _selftest() -> void:
 	var results := await export_batch()
 	check.call(results.size() == 2 and Array(results[0].skipped) == [5003], "batch skips the tiny asteroid: %s" % [results.map(func(r): return r.seed)])
 
-	check.call(_tab_buttons.size() == 5 and _tab_buttons[4].text == "ENEMY" and roster != null, "ENEMY tab is there")
+	check.call(_mode_buttons.size() == 2 and roster != null, "PLANET and GALAXY modes are there")
 	if not ResourceLoader.list_directory(BUILT_IN_ENEMIES).is_empty():
 		var designs := set_enemy_folder("")
 		var efiles := roster.export(recolor_gen, dir, "enemies_test")

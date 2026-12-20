@@ -1,0 +1,54 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_6r78n"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_vyrmp"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/space_station.gdshader" id="3_ufhol"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/space_station.gd" id="4_2vuom"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_tnxfr"]
+
+[sub_resource type="Resource" id="Resource_ncudm"]
+script = ExtResource("1_6r78n")
+layers = PackedStringArray("Station")
+count = 6
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ekef1"]
+shader = ExtResource("3_ufhol")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.2
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/flatten = 0.45
+shader_parameter/rim_width = 0.07
+shader_parameter/spokes = 4.0
+shader_parameter/windows = 0.5
+shader_parameter/panels = 1.0
+shader_parameter/colors = PackedColorArray(0.89411765, 0.9098039, 0.9411765, 1, 0.6039216, 0.63529414, 0.7058824, 1, 0.2901961, 0.3137255, 0.39215687, 1, 1, 0.84705883, 0.5411765, 1, 1, 0.2901961, 0.2901961, 1, 0.22745098, 0.38431373, 0.65882355, 1)
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_tgnlh"]
+script = ExtResource("2_vyrmp")
+name = "Station"
+material = SubResource("ShaderMaterial_ekef1")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"flatten": Vector2(0.35, 0.6),
+"rotation": Vector2(-0.4, 0.4),
+"spokes": Vector2(3, 6.99),
+"windows": Vector2(0.3, 0.7)
+}
+
+[resource]
+script = ExtResource("5_tnxfr")
+id = &"planet.space_station"
+display_name = "Space station"
+group = &"artificial"
+sort_order = 66
+layers = Array[ExtResource("2_vyrmp")]([SubResource("Resource_tgnlh")])
+color_bindings = Array[ExtResource("1_6r78n")]([SubResource("Resource_ncudm")])
+palette_recipe = ExtResource("4_2vuom")
+allowed_extras = PackedStringArray()

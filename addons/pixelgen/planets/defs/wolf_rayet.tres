@@ -1,0 +1,58 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_c53an"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_qkfby"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/wolf_rayet.gdshader" id="3_c0dt0"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/wolf_rayet.gd" id="4_0xl63"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_qy5ts"]
+
+[sub_resource type="Resource" id="Resource_87lgj"]
+script = ExtResource("1_c53an")
+layers = PackedStringArray("Star")
+count = 5
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ia5q2"]
+shader = ExtResource("3_c0dt0")
+shader_parameter/pixels = 250.0
+shader_parameter/rotation = 0.0
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/planet_scale = 2.5
+shader_parameter/shells = 3.0
+shader_parameter/clumps = 6.0
+shader_parameter/wind = 0.5
+shader_parameter/squash = 0.85
+shader_parameter/colors = PackedColorArray(1, 1, 1, 1, 0.7490196, 0.8784314, 1, 1, 1, 0.6039216, 0.72156864, 1, 0.627451, 0.2901961, 0.47843137, 1, 0.5411765, 0.6901961, 0.8784314, 1)
+shader_parameter/size = 6.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_quki7"]
+script = ExtResource("2_qkfby")
+name = "Star"
+material = SubResource("ShaderMaterial_ia5q2")
+scale = 2.5
+uses_light = false
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"clumps": Vector2(3, 9.99),
+"shells": Vector2(2, 4.99),
+"squash": Vector2(0.75, 1),
+"wind": Vector2(0.3, 0.7)
+}
+
+[resource]
+script = ExtResource("5_qy5ts")
+id = &"planet.wolf_rayet"
+display_name = "Wolf-Rayet star"
+group = &"stars"
+sort_order = 51
+layers = Array[ExtResource("2_qkfby")]([SubResource("Resource_quki7")])
+canvas_scale = 2.5
+color_bindings = Array[ExtResource("1_c53an")]([SubResource("Resource_87lgj")])
+palette_recipe = ExtResource("4_0xl63")
+allowed_extras = PackedStringArray()

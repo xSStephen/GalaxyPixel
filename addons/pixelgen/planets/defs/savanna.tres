@@ -1,0 +1,79 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_0af1e"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_xuebe"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/terran_dry_land.gdshader" id="3_ntbf5"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/clouds.gdshader" id="4_ktm1j"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/savanna.gd" id="5_lvusy"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="6_ec1wi"]
+
+[sub_resource type="Resource" id="Resource_rjtqk"]
+script = ExtResource("1_0af1e")
+layers = PackedStringArray("Land")
+count = 5
+
+[sub_resource type="Resource" id="Resource_xbn36"]
+script = ExtResource("1_0af1e")
+layers = PackedStringArray("Cloud")
+count = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_eufj7"]
+shader = ExtResource("3_ntbf5")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.4, 0.3)
+shader_parameter/light_distance1 = 0.362
+shader_parameter/light_distance2 = 0.525
+shader_parameter/time_speed = 0.1
+shader_parameter/dither_size = 2.0
+shader_parameter/colors = PackedColorArray(0.92, 0.8782583, 0.50600004, 1, 0.74209046, 0.75, 0.33749998, 1, 0.3107929, 0.55, 0.275, 1, 0.17099999, 0.38, 0.18141739, 1, 0.28, 0.24068445, 0.14, 1)
+shader_parameter/n_colors = 5
+shader_parameter/size = 8.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.175
+shader_parameter/time = 0.0
+shader_parameter/should_dither = true
+
+[sub_resource type="Resource" id="Resource_17htu"]
+script = ExtResource("2_xuebe")
+name = "Land"
+material = SubResource("ShaderMaterial_eufj7")
+uses_dither = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_dyf87"]
+shader = ExtResource("4_ktm1j")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/cloud_cover = 0.47
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 0.1
+shader_parameter/stretch = 2.0
+shader_parameter/cloud_curve = 1.3
+shader_parameter/light_border_1 = 0.52
+shader_parameter/light_border_2 = 0.62
+shader_parameter/colors = PackedColorArray(0.9408, 0.96118397, 0.98, 1, 0.79120004, 0.826976, 0.86, 1, 0.51000005, 0.546, 0.6, 1, 0.336, 0.35952, 0.42, 1)
+shader_parameter/size = 7.315
+shader_parameter/OCTAVES = 2
+shader_parameter/seed = 5.939
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_h0tep"]
+script = ExtResource("2_xuebe")
+name = "Cloud"
+material = SubResource("ShaderMaterial_dyf87")
+live_time_scale = 0.01
+loop_time_scale = 0.5
+seeded_ranges = {
+"cloud_cover": Vector2(0.55, 0.66)
+}
+
+[resource]
+script = ExtResource("6_ec1wi")
+id = &"planet.savanna"
+display_name = "Savanna"
+group = &"worlds"
+sort_order = 4
+layers = Array[ExtResource("2_xuebe")]([SubResource("Resource_17htu"), SubResource("Resource_h0tep")])
+color_bindings = Array[ExtResource("1_0af1e")]([SubResource("Resource_rjtqk"), SubResource("Resource_xbn36")])
+palette_recipe = ExtResource("5_lvusy")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

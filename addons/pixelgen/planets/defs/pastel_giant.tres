@@ -1,0 +1,57 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_mm8sx"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_uowcf"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/gas_layers.gdshader" id="3_lxfpt"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/pastel_giant.gd" id="4_fobmh"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_akve0"]
+
+[sub_resource type="Resource" id="Resource_e72rp"]
+script = ExtResource("1_mm8sx")
+layers = PackedStringArray("GasLayers")
+count = 3
+
+[sub_resource type="Resource" id="Resource_qoxt3"]
+script = ExtResource("1_mm8sx")
+layers = PackedStringArray("GasLayers")
+uniform = &"dark_colors"
+count = 3
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_h7f42"]
+shader = ExtResource("3_lxfpt")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/cloud_cover = 0.61
+shader_parameter/light_origin = Vector2(-0.1, 0.3)
+shader_parameter/time_speed = 0.05
+shader_parameter/stretch = 2.204
+shader_parameter/cloud_curve = 1.376
+shader_parameter/light_border_1 = 0.52
+shader_parameter/light_border_2 = 0.62
+shader_parameter/bands = 0.892
+shader_parameter/should_dither = true
+shader_parameter/n_colors = 3
+shader_parameter/colors = PackedColorArray(0.97662973, 0.735, 0.98, 1, 0.9, 0.66403526, 0.63, 1, 0.7436955, 0.82, 0.533, 1)
+shader_parameter/dark_colors = PackedColorArray(0.7, 0.45499998, 0.62987024, 1, 0.58, 0.4634895, 0.37699997, 1, 0.36889502, 0.46, 0.299, 1)
+shader_parameter/size = 10.107
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 6.314
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_jqrms"]
+script = ExtResource("2_uowcf")
+name = "GasLayers"
+material = SubResource("ShaderMaterial_h7f42")
+uses_dither = true
+live_time_scale = 0.004
+
+[resource]
+script = ExtResource("5_akve0")
+id = &"planet.pastel_giant"
+display_name = "Pastel giant"
+group = &"giants"
+sort_order = 38
+layers = Array[ExtResource("2_uowcf")]([SubResource("Resource_jqrms")])
+color_bindings = Array[ExtResource("1_mm8sx")]([SubResource("Resource_e72rp"), SubResource("Resource_qoxt3")])
+palette_recipe = ExtResource("4_fobmh")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

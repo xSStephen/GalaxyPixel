@@ -1,0 +1,56 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_kxmm6"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_g7jjk"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/city_world.gdshader" id="3_u6all"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/ruined_world.gd" id="4_diq48"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_x5wxr"]
+
+[sub_resource type="Resource" id="Resource_agb28"]
+script = ExtResource("1_kxmm6")
+layers = PackedStringArray("City")
+count = 8
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_4ehgb"]
+shader = ExtResource("3_u6all")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/dither_size = 2.0
+shader_parameter/should_dither = true
+shader_parameter/light_border_1 = 0.42
+shader_parameter/night = 0.6
+shader_parameter/blocks = 18.0
+shader_parameter/parks = 0.25
+shader_parameter/lights = 0.55
+shader_parameter/colors = PackedColorArray(0.61948824, 0.58280003, 0.62, 1, 0.41953778, 0.38639998, 0.42, 1, 0.2496561, 0.225, 0.25, 1, 0.1397689, 0.1232, 0.14, 1, 0.2, 0.1689427, 0.13, 1, 0.06980742, 0.056, 0.07, 1, 1, 0.80866814, 0.25, 1, 0.8, 0.4633258, 0.11999998, 1)
+shader_parameter/size = 4.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_pyiaq"]
+script = ExtResource("2_g7jjk")
+name = "City"
+material = SubResource("ShaderMaterial_4ehgb")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"blocks": Vector2(36, 60),
+"lights": Vector2(0.2, 0.4),
+"parks": Vector2(0.3, 0.55)
+}
+
+[resource]
+script = ExtResource("5_x5wxr")
+id = &"planet.ruined_world"
+display_name = "Ruined world"
+group = &"artificial"
+sort_order = 61
+layers = Array[ExtResource("2_g7jjk")]([SubResource("Resource_pyiaq")])
+color_bindings = Array[ExtResource("1_kxmm6")]([SubResource("Resource_agb28")])
+palette_recipe = ExtResource("4_diq48")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

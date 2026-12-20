@@ -1,0 +1,56 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_nbcek"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_evhq1"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/canyon_world.gdshader" id="3_lisvl"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/canyon_world.gd" id="4_eymt7"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_ofu3p"]
+
+[sub_resource type="Resource" id="Resource_wefvn"]
+script = ExtResource("1_nbcek")
+layers = PackedStringArray("Canyons")
+count = 7
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_welmm"]
+shader = ExtResource("3_lisvl")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.2
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/dither_size = 2.0
+shader_parameter/should_dither = true
+shader_parameter/light_border_1 = 0.45
+shader_parameter/light_border_2 = 0.62
+shader_parameter/canyon_width = 0.07
+shader_parameter/strata = 4.0
+shader_parameter/river = 0.15
+shader_parameter/colors = PackedColorArray(0.8784314, 0.65882355, 0.47058824, 1, 0.627451, 0.3764706, 0.24313726, 1, 0.78431374, 0.4392157, 0.2901961, 1, 0.72156864, 0.5647059, 0.4392157, 1, 0.3529412, 0.18039216, 0.16470589, 1, 0.2901961, 0.627451, 0.72156864, 1, 0.9411765, 0.8156863, 0.6901961, 1)
+shader_parameter/size = 4.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_3o176"]
+script = ExtResource("2_evhq1")
+name = "Canyons"
+material = SubResource("ShaderMaterial_welmm")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"canyon_width": Vector2(0.05, 0.09),
+"river": Vector2(0.08, 0.2),
+"strata": Vector2(3, 5.99)
+}
+
+[resource]
+script = ExtResource("5_ofu3p")
+id = &"planet.canyon_world"
+display_name = "Canyon world"
+group = &"worlds"
+sort_order = 7
+layers = Array[ExtResource("2_evhq1")]([SubResource("Resource_3o176")])
+color_bindings = Array[ExtResource("1_nbcek")]([SubResource("Resource_wefvn")])
+palette_recipe = ExtResource("4_eymt7")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

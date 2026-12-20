@@ -1,0 +1,51 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_m680t"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_05xdo"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/crystal_world.gdshader" id="3_vx06x"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/crystal_world.gd" id="4_en3o0"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_ynrog"]
+
+[sub_resource type="Resource" id="Resource_1gpm8"]
+script = ExtResource("1_m680t")
+layers = PackedStringArray("Crystal")
+count = 6
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_pe4rq"]
+shader = ExtResource("3_vx06x")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.3
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/dither_size = 2.0
+shader_parameter/should_dither = true
+shader_parameter/facets = 26.0
+shader_parameter/edge_width = 0.05
+shader_parameter/glints = 0.35
+shader_parameter/colors = PackedColorArray(0.78431374, 0.95686275, 1, 1, 0.49803922, 0.78431374, 0.9098039, 1, 0.24705882, 0.47058824, 0.72156864, 1, 0.11372549, 0.16470589, 0.36078432, 1, 0.95686275, 0.99215686, 1, 1, 0.7058824, 0.54901963, 0.8784314, 1)
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_s1dpb"]
+script = ExtResource("2_05xdo")
+name = "Crystal"
+material = SubResource("ShaderMaterial_pe4rq")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"edge_width": Vector2(0.035, 0.07),
+"facets": Vector2(30, 54)
+}
+
+[resource]
+script = ExtResource("5_ynrog")
+id = &"planet.crystal_world"
+display_name = "Crystal world"
+group = &"barren"
+sort_order = 29
+layers = Array[ExtResource("2_05xdo")]([SubResource("Resource_s1dpb")])
+color_bindings = Array[ExtResource("1_m680t")]([SubResource("Resource_1gpm8")])
+palette_recipe = ExtResource("4_en3o0")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

@@ -1,0 +1,106 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_6g38d"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_irn3u"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/star_blobs.gdshader" id="3_u673s"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/star.gdshader" id="4_848s2"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/star_flares.gdshader" id="5_s07tf"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/red_giant.gd" id="6_d8om6"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="7_vuocx"]
+
+[sub_resource type="Resource" id="Resource_y6euo"]
+script = ExtResource("1_6g38d")
+layers = PackedStringArray("Blobs")
+count = 1
+
+[sub_resource type="Resource" id="Resource_nn2eu"]
+script = ExtResource("1_6g38d")
+layers = PackedStringArray("Star")
+count = 4
+
+[sub_resource type="Resource" id="Resource_3dvcr"]
+script = ExtResource("1_6g38d")
+layers = PackedStringArray("StarFlares")
+count = 2
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_emd82"]
+shader = ExtResource("3_u673s")
+shader_parameter/pixels = 200.0
+shader_parameter/colors = PackedColorArray(1, 0.89437807, 0.7075, 1)
+shader_parameter/time_speed = 0.05
+shader_parameter/time = 0.0
+shader_parameter/rotation = 0.0
+shader_parameter/seed = 3.078
+shader_parameter/circle_amount = 2.0
+shader_parameter/circle_size = 1.0
+shader_parameter/size = 4.93
+shader_parameter/OCTAVES = 4
+
+[sub_resource type="Resource" id="Resource_qk5qy"]
+script = ExtResource("2_irn3u")
+name = "Blobs"
+material = SubResource("ShaderMaterial_emd82")
+scale = 2.0
+uses_light = false
+live_time_scale = 0.01
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_7c4hd"]
+shader = ExtResource("4_848s2")
+shader_parameter/pixels = 100.0
+shader_parameter/time_speed = 0.05
+shader_parameter/time = 51.877
+shader_parameter/rotation = 0.0
+shader_parameter/colors = PackedColorArray(1, 0.83750474, 0.55, 1, 0.8, 0.5834718, 0.32, 1, 0.6, 0.3565048, 0.15, 1, 0.4, 0.1728038, 0.04000001, 1)
+shader_parameter/n_colors = 4
+shader_parameter/should_dither = true
+shader_parameter/seed = 4.837
+shader_parameter/size = 4.463
+shader_parameter/OCTAVES = 4
+shader_parameter/TILES = 1.0
+
+[sub_resource type="Resource" id="Resource_8iyo6"]
+script = ExtResource("2_irn3u")
+name = "Star"
+material = SubResource("ShaderMaterial_7c4hd")
+uses_light = false
+uses_dither = true
+live_time_scale = 0.005
+loop_time = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_cvu8a"]
+shader = ExtResource("5_s07tf")
+shader_parameter/pixels = 200.0
+shader_parameter/colors = PackedColorArray(0.8, 0.5834718, 0.32, 1, 1, 0.83750474, 0.55, 1)
+shader_parameter/time_speed = 0.05
+shader_parameter/time = null
+shader_parameter/rotation = 0.0
+shader_parameter/should_dither = true
+shader_parameter/storm_width = 0.3
+shader_parameter/storm_dither_width = 0.0
+shader_parameter/scale = 1.0
+shader_parameter/seed = 3.078
+shader_parameter/circle_amount = 2.0
+shader_parameter/circle_scale = 1.0
+shader_parameter/size = 1.6
+shader_parameter/OCTAVES = 4
+
+[sub_resource type="Resource" id="Resource_4g470"]
+script = ExtResource("2_irn3u")
+name = "StarFlares"
+material = SubResource("ShaderMaterial_cvu8a")
+scale = 2.0
+uses_light = false
+uses_dither = true
+live_time_scale = 0.015
+
+[resource]
+script = ExtResource("7_vuocx")
+id = &"planet.red_giant"
+display_name = "Red giant"
+group = &"stars"
+sort_order = 49
+layers = Array[ExtResource("2_irn3u")]([SubResource("Resource_qk5qy"), SubResource("Resource_8iyo6"), SubResource("Resource_4g470")])
+canvas_scale = 2.0
+color_bindings = Array[ExtResource("1_6g38d")]([SubResource("Resource_y6euo"), SubResource("Resource_nn2eu"), SubResource("Resource_3dvcr")])
+palette_recipe = ExtResource("6_d8om6")
+allowed_extras = PackedStringArray("moons")

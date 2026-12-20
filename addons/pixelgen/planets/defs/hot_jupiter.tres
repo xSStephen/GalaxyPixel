@@ -1,0 +1,77 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_a6ate"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_qewvu"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/gas_planet.gdshader" id="3_hceek"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/hot_jupiter.gd" id="4_5imjf"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_o8omr"]
+
+[sub_resource type="Resource" id="Resource_e6uof"]
+script = ExtResource("1_a6ate")
+layers = PackedStringArray("Cloud")
+count = 4
+
+[sub_resource type="Resource" id="Resource_bjm7h"]
+script = ExtResource("1_a6ate")
+layers = PackedStringArray("Cloud2")
+count = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ngvpk"]
+shader = ExtResource("3_hceek")
+shader_parameter/pixels = 100.0
+shader_parameter/cloud_cover = 0.0
+shader_parameter/light_origin = Vector2(0.25, 0.25)
+shader_parameter/time_speed = 0.7
+shader_parameter/stretch = 1.0
+shader_parameter/cloud_curve = 1.3
+shader_parameter/light_border_1 = 0.692
+shader_parameter/light_border_2 = 0.666
+shader_parameter/rotation = 0.0
+shader_parameter/colors = PackedColorArray(0.4, 0.20069928, 0.120000005, 1, 0.32, 0.18743941, 0.096, 1, 0.24, 0.16073956, 0.072000004, 1, 0.16, 0.12059971, 0.048, 1)
+shader_parameter/size = 9.0
+shader_parameter/OCTAVES = 5
+shader_parameter/seed = 5.939
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_pmkdp"]
+script = ExtResource("2_qewvu")
+name = "Cloud"
+material = SubResource("ShaderMaterial_ngvpk")
+live_time_scale = 0.005
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ltsrw"]
+shader = ExtResource("3_hceek")
+shader_parameter/pixels = 100.0
+shader_parameter/cloud_cover = 0.538
+shader_parameter/light_origin = Vector2(0.25, 0.25)
+shader_parameter/time_speed = 0.47
+shader_parameter/stretch = 1.0
+shader_parameter/cloud_curve = 1.3
+shader_parameter/light_border_1 = 0.439
+shader_parameter/light_border_2 = 0.746
+shader_parameter/rotation = 0.0
+shader_parameter/colors = PackedColorArray(1, 0.9496953, 0.55, 1, 0.8833333, 0.74328685, 0.36805558, 1, 0.76666665, 0.52942294, 0.21722224, 1, 0.65, 0.32303697, 0.09749998, 1)
+shader_parameter/size = 9.0
+shader_parameter/OCTAVES = 5
+shader_parameter/seed = 5.939
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_yqv8o"]
+script = ExtResource("2_qewvu")
+name = "Cloud2"
+material = SubResource("ShaderMaterial_ltsrw")
+live_time_scale = 0.005
+seeded_ranges = {
+"cloud_cover": Vector2(0.28, 0.5)
+}
+
+[resource]
+script = ExtResource("5_o8omr")
+id = &"planet.hot_jupiter"
+display_name = "Hot Jupiter"
+group = &"giants"
+sort_order = 34
+layers = Array[ExtResource("2_qewvu")]([SubResource("Resource_pmkdp"), SubResource("Resource_yqv8o")])
+color_bindings = Array[ExtResource("1_a6ate")]([SubResource("Resource_e6uof"), SubResource("Resource_bjm7h")])
+palette_recipe = ExtResource("4_5imjf")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

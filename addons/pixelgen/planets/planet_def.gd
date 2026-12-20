@@ -6,6 +6,8 @@ extends Resource
 
 @export var id: StringName
 @export var display_name: String
+## Which group of PixelGenRegistry.PLANET_GROUPS it is listed under.
+@export var group: StringName
 ## Position in generator pickers.
 @export var sort_order := 0
 ## Bottom layer first.
@@ -17,6 +19,8 @@ extends Resource
 @export var color_bindings: Array[PixelGenColorBinding]
 ## A PixelGenPaletteRecipe script.
 @export var palette_recipe: Script
+## Which extra layers (PixelGenParams.extras) suit this type: none for comets and galaxies.
+@export var allowed_extras := PackedStringArray(["halo", "rings", "moons", "aurora", "shield"])
 ## Batch generation skips seeds whose first frame covers less than this
 ## fraction of the body's size_px x size_px square (0 = keep every seed).
 @export_range(0.0, 1.0) var min_coverage := 0.0

@@ -1,0 +1,57 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_o7o5l"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_ndail"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/gas_layers.gdshader" id="3_nxvae"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/brown_dwarf.gd" id="4_sbmh3"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_u0m5o"]
+
+[sub_resource type="Resource" id="Resource_yrlf2"]
+script = ExtResource("1_o7o5l")
+layers = PackedStringArray("GasLayers")
+count = 3
+
+[sub_resource type="Resource" id="Resource_62v51"]
+script = ExtResource("1_o7o5l")
+layers = PackedStringArray("GasLayers")
+uniform = &"dark_colors"
+count = 3
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_u1o1b"]
+shader = ExtResource("3_nxvae")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/cloud_cover = 0.61
+shader_parameter/light_origin = Vector2(-0.1, 0.3)
+shader_parameter/time_speed = 0.05
+shader_parameter/stretch = 2.204
+shader_parameter/cloud_curve = 1.376
+shader_parameter/light_border_1 = 0.52
+shader_parameter/light_border_2 = 0.62
+shader_parameter/bands = 0.892
+shader_parameter/should_dither = true
+shader_parameter/n_colors = 3
+shader_parameter/colors = PackedColorArray(0.85, 0.46549243, 0.3825, 1, 0.65, 0.37855384, 0.2275, 1, 0.45, 0.29391432, 0.1125, 1)
+shader_parameter/dark_colors = PackedColorArray(0.38, 0.27455541, 0.152, 1, 0.28, 0.23254402, 0.111999996, 1, 0.18, 0.16893259, 0.072, 1)
+shader_parameter/size = 10.107
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 6.314
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_ihe1n"]
+script = ExtResource("2_ndail")
+name = "GasLayers"
+material = SubResource("ShaderMaterial_u1o1b")
+uses_dither = true
+live_time_scale = 0.004
+
+[resource]
+script = ExtResource("5_u0m5o")
+id = &"planet.brown_dwarf"
+display_name = "Brown dwarf"
+group = &"stars"
+sort_order = 53
+layers = Array[ExtResource("2_ndail")]([SubResource("Resource_ihe1n")])
+color_bindings = Array[ExtResource("1_o7o5l")]([SubResource("Resource_yrlf2"), SubResource("Resource_62v51")])
+palette_recipe = ExtResource("4_sbmh3")
+allowed_extras = PackedStringArray("halo", "moons")

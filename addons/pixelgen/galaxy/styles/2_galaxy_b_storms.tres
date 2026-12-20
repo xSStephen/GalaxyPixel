@@ -11,7 +11,22 @@ planet_types = {
 "planet.gas_giant_2": 2.0,
 "planet.islands": 2.0,
 "planet.terran_wet": 2.0,
-"planet.ice_world": 1.0
+"planet.ice_world": 1.0,
+"planet.storm_giant": 2.0,
+"planet.ocean": 2.0,
+"planet.ice_giant": 2.0,
+"planet.jungle_world": 2.0,
+"planet.hot_jupiter": 2.0,
+"planet.swamp_world": 1.0,
+"planet.reef_world": 1.0,
+"planet.brown_dwarf": 1.0,
+"planet.alien_flora": 1.0,
+"planet.evaporating_giant": 1.0,
+"planet.hurricane_world": 2.0,
+"planet.ring_giant": 1.0,
+"planet.glowing_sea": 1.0,
+"planet.pastel_giant": 1.0,
+"planet.iceberg_sea": 1.0
 }
 color = Color(0.45, 0.9, 0.7, 1)
 tint = 0.6
@@ -19,3 +34,7 @@ hue_spread = 0.06
 value_ranges = {
 "cloud_cover": Vector2(0.28, 0.4)
 }
+halo_chance = 0.5
+rings_chance = 0.2
+moons_chance = 0.3
+aurora_chance = 0.25

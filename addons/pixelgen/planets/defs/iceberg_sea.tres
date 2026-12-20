@@ -1,0 +1,56 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_ulxqr"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_qm8tj"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/iceberg_sea.gdshader" id="3_padw6"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/iceberg_sea.gd" id="4_pbhq2"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_pkf7l"]
+
+[sub_resource type="Resource" id="Resource_s0bu6"]
+script = ExtResource("1_ulxqr")
+layers = PackedStringArray("Sea")
+count = 6
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_rpct3"]
+shader = ExtResource("3_padw6")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.2
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/dither_size = 2.0
+shader_parameter/should_dither = true
+shader_parameter/light_border_1 = 0.45
+shader_parameter/light_border_2 = 0.62
+shader_parameter/caps = 0.6
+shader_parameter/bergs = 0.25
+shader_parameter/berg_cells = 6.0
+shader_parameter/colors = PackedColorArray(0.22745098, 0.47843137, 0.65882355, 1, 0.08627451, 0.22745098, 0.40784314, 1, 0.95686275, 0.9843137, 1, 1, 0.65882355, 0.78431374, 0.8784314, 1, 0.78431374, 0.9098039, 1, 1, 0.9411765, 0.9647059, 1, 1)
+shader_parameter/size = 4.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_rcwh5"]
+script = ExtResource("2_qm8tj")
+name = "Sea"
+material = SubResource("ShaderMaterial_rpct3")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"berg_cells": Vector2(5, 8.99),
+"bergs": Vector2(0.15, 0.35),
+"caps": Vector2(0.74, 0.86)
+}
+
+[resource]
+script = ExtResource("5_pkf7l")
+id = &"planet.iceberg_sea"
+display_name = "Iceberg sea"
+group = &"worlds"
+sort_order = 17
+layers = Array[ExtResource("2_qm8tj")]([SubResource("Resource_rcwh5")])
+color_bindings = Array[ExtResource("1_ulxqr")]([SubResource("Resource_s0bu6")])
+palette_recipe = ExtResource("4_pbhq2")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

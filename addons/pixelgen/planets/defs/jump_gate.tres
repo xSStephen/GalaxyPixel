@@ -1,0 +1,56 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_kleqx"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_mnwkn"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/jump_gate.gdshader" id="3_0n7qu"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/jump_gate.gd" id="4_21vbd"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_x5xrv"]
+
+[sub_resource type="Resource" id="Resource_y4384"]
+script = ExtResource("1_kleqx")
+layers = PackedStringArray("Gate")
+count = 6
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_pwdsl"]
+shader = ExtResource("3_0n7qu")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.15
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/flatten = 0.62
+shader_parameter/thickness = 0.07
+shader_parameter/segments = 12.0
+shader_parameter/field = 0.7
+shader_parameter/ripples = 3.0
+shader_parameter/colors = PackedColorArray(0.78431374, 0.8, 0.84705883, 1, 0.3529412, 0.3764706, 0.4392157, 1, 1, 0.72156864, 0.2901961, 1, 0.9098039, 0.98039216, 1, 1, 0.41568628, 0.8156863, 1, 1, 0.16470589, 0.3529412, 0.65882355, 1)
+shader_parameter/size = 5.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_na0bj"]
+script = ExtResource("2_mnwkn")
+name = "Gate"
+material = SubResource("ShaderMaterial_pwdsl")
+uses_light = false
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"flatten": Vector2(0.45, 0.8),
+"ripples": Vector2(2, 4.99),
+"rotation": Vector2(-0.3, 0.3),
+"segments": Vector2(8, 16.99)
+}
+
+[resource]
+script = ExtResource("5_x5xrv")
+id = &"planet.jump_gate"
+display_name = "Jump gate"
+group = &"artificial"
+sort_order = 68
+layers = Array[ExtResource("2_mnwkn")]([SubResource("Resource_na0bj")])
+color_bindings = Array[ExtResource("1_kleqx")]([SubResource("Resource_y4384")])
+palette_recipe = ExtResource("4_21vbd")
+allowed_extras = PackedStringArray()

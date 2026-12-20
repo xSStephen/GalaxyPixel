@@ -15,6 +15,10 @@ var _rects := {}
 
 
 func setup(planet_def: PixelGenPlanetDef) -> void:
+	for rect in _rects.values():
+		remove_child(rect)
+		rect.queue_free()
+	_rects.clear()
 	def = planet_def
 	for layer in def.layers:
 		var rect := ColorRect.new()

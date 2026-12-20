@@ -11,7 +11,22 @@ planet_types = {
 "planet.no_atmosphere": 3.0,
 "planet.terran_dry": 2.0,
 "planet.lava_world": 1.0,
-"planet.gas_giant_1": 1.0
+"planet.gas_giant_1": 1.0,
+"planet.shattered_planet": 1.0,
+"planet.crystal_world": 1.0,
+"planet.comet": 1.0,
+"planet.ash_world": 2.0,
+"planet.binary_planets": 1.0,
+"planet.asteroid_belt": 2.0,
+"planet.volcanic_world": 1.0,
+"planet.ice_moon": 1.0,
+"planet.rogue_planet": 1.0,
+"planet.asteroid_base": 1.0,
+"planet.mining_world": 1.0,
+"planet.rubble_pile": 1.0,
+"planet.dust_world": 1.0,
+"planet.iron_world": 1.0,
+"planet.contact_binary": 1.0
 }
 color = Color(0.4, 0.7, 1, 1)
 tint = 0.75
@@ -19,3 +34,5 @@ hue_spread = 0.05
 value_ranges = {
 
 }
+rings_chance = 0.25
+moons_chance = 0.3

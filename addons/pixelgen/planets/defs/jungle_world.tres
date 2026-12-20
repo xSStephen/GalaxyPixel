@@ -1,0 +1,82 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_mabsi"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_xkcn0"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/land_rivers.gdshader" id="3_uovjd"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/clouds.gdshader" id="4_tr1lo"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/jungle_world.gd" id="5_naaym"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="6_m5pxf"]
+
+[sub_resource type="Resource" id="Resource_2awq4"]
+script = ExtResource("1_mabsi")
+layers = PackedStringArray("Land")
+count = 6
+
+[sub_resource type="Resource" id="Resource_pltse"]
+script = ExtResource("1_mabsi")
+layers = PackedStringArray("Cloud")
+count = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_v0ygi"]
+shader = ExtResource("3_uovjd")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.2
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 0.1
+shader_parameter/dither_size = 3.951
+shader_parameter/should_dither = true
+shader_parameter/light_border_1 = 0.287
+shader_parameter/light_border_2 = 0.476
+shader_parameter/river_cutoff = 0.368
+shader_parameter/colors = PackedColorArray(0.31199998, 0.78, 0.4138011, 1, 0.2074, 0.61, 0.34328714, 1, 0.123199984, 0.44, 0.26814353, 1, 0.05940001, 0.27, 0.1810265, 1, 0.275, 0.43593076, 0.55, 1, 0.135, 0.19195844, 0.3, 1)
+shader_parameter/size = 4.6
+shader_parameter/OCTAVES = 6
+shader_parameter/seed = 8.98
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_ol85n"]
+script = ExtResource("2_xkcn0")
+name = "Land"
+material = SubResource("ShaderMaterial_v0ygi")
+uses_dither = true
+seeded_ranges = {
+"river_cutoff": Vector2(0.3, 0.42)
+}
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_r01oj"]
+shader = ExtResource("4_tr1lo")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/cloud_cover = 0.47
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 0.1
+shader_parameter/stretch = 2.0
+shader_parameter/cloud_curve = 1.3
+shader_parameter/light_border_1 = 0.52
+shader_parameter/light_border_2 = 0.62
+shader_parameter/colors = PackedColorArray(0.8832, 0.96, 0.94598585, 1, 0.6912, 0.81, 0.78832185, 1, 0.5192, 0.66, 0.6343074, 1, 0.36720002, 0.51, 0.48394242, 1)
+shader_parameter/size = 7.315
+shader_parameter/OCTAVES = 2
+shader_parameter/seed = 5.939
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_pvi5i"]
+script = ExtResource("2_xkcn0")
+name = "Cloud"
+material = SubResource("ShaderMaterial_r01oj")
+live_time_scale = 0.01
+loop_time_scale = 0.5
+seeded_ranges = {
+"cloud_cover": Vector2(0.38, 0.5)
+}
+
+[resource]
+script = ExtResource("6_m5pxf")
+id = &"planet.jungle_world"
+display_name = "Jungle world"
+group = &"worlds"
+sort_order = 2
+layers = Array[ExtResource("2_xkcn0")]([SubResource("Resource_ol85n"), SubResource("Resource_pvi5i")])
+color_bindings = Array[ExtResource("1_mabsi")]([SubResource("Resource_2awq4"), SubResource("Resource_pltse")])
+palette_recipe = ExtResource("5_naaym")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

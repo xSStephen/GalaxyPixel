@@ -35,6 +35,14 @@ extends Resource
 ## How strongly multi-coloured enemies are pulled onto the galaxy colour (0..1).
 @export_range(0.0, 1.0) var enemy_unify := 0.7
 
+@export_group("Extras")
+## Chance (0..1) that a planet gets an atmosphere halo / rings / moons / aurora / shield (see PixelGenParams.extras).
+@export_range(0.0, 1.0) var halo_chance := 0.0
+@export_range(0.0, 1.0) var rings_chance := 0.0
+@export_range(0.0, 1.0) var moons_chance := 0.0
+@export_range(0.0, 1.0) var aurora_chance := 0.0
+@export_range(0.0, 1.0) var shield_chance := 0.0
+
 @export_group("Shapes")
 ## Shader value -> Vector2(min, max): narrows a value the planet type already
 ## varies per seed, e.g. {"cloud_cover": Vector2(0.28, 0.4)} for cloudier worlds
@@ -106,6 +114,9 @@ func planet_params(index: int, size_px := 100, attempt := 0) -> PixelGenParams:
 		else gen.random_colors(PixelGenSeedStream.new(random_seed).derive("palette"))
 	var jitter := stream.derive(seed_key + "/hue").range_f(-hue_spread, hue_spread)
 	p.colors = themed_palette(base, color.h + jitter, tint, saturation, brightness)
+	for extra in [["halo", halo_chance], ["rings", rings_chance], ["moons", moons_chance], ["aurora", aurora_chance], ["shield", shield_chance]]:
+		if extra[1] > 0.0 and stream.derive(seed_key + "/" + extra[0]).range_f(0.0, 1.0) < extra[1]:
+			p.extras.append(extra[0])
 	for uniform in value_ranges:
 		var r: Vector2 = value_ranges[uniform]
 		var value := stream.derive(seed_key + "/value/" + uniform).range_f(r.x, r.y)

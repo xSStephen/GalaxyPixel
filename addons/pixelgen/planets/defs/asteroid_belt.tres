@@ -1,0 +1,61 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_b5heg"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_7oncb"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/asteroid_belt.gdshader" id="3_hp0hu"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/asteroid_belt.gd" id="4_o1p6t"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_3iipx"]
+
+[sub_resource type="Resource" id="Resource_lid8h"]
+script = ExtResource("1_b5heg")
+layers = PackedStringArray("Belt")
+count = 5
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_yg1mu"]
+shader = ExtResource("3_hp0hu")
+shader_parameter/pixels = 200.0
+shader_parameter/rotation = 0.3
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/planet_scale = 2.0
+shader_parameter/inner = 0.5
+shader_parameter/outer = 0.92
+shader_parameter/flatten = 0.34
+shader_parameter/rocks = 40.0
+shader_parameter/rock_size = 0.035
+shader_parameter/dust = 0.5
+shader_parameter/colors = PackedColorArray(0.7882353, 0.72156864, 0.6431373, 1, 0.52156866, 0.4392157, 0.36862746, 1, 0.2784314, 0.22745098, 0.21176471, 1, 0.3529412, 0.29803923, 0.2901961, 1, 0.9098039, 0.9647059, 1, 1)
+shader_parameter/size = 8.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_puiik"]
+script = ExtResource("2_7oncb")
+name = "Belt"
+material = SubResource("ShaderMaterial_yg1mu")
+scale = 2.0
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"flatten": Vector2(0.25, 0.45),
+"inner": Vector2(0.4, 0.6),
+"rock_size": Vector2(0.05, 0.08),
+"rocks": Vector2(28, 50),
+"rotation": Vector2(-0.5, 0.5)
+}
+
+[resource]
+script = ExtResource("5_3iipx")
+id = &"planet.asteroid_belt"
+display_name = "Asteroid belt"
+group = &"small_bodies"
+sort_order = 42
+layers = Array[ExtResource("2_7oncb")]([SubResource("Resource_puiik")])
+canvas_scale = 2.0
+color_bindings = Array[ExtResource("1_b5heg")]([SubResource("Resource_lid8h")])
+palette_recipe = ExtResource("4_o1p6t")
+allowed_extras = PackedStringArray()

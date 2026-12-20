@@ -1,0 +1,52 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_7xjv0"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_34tee"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/chrome_world.gdshader" id="3_u242v"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/chrome_world.gd" id="4_kb6ou"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_ldb6a"]
+
+[sub_resource type="Resource" id="Resource_ekijj"]
+script = ExtResource("1_7xjv0")
+layers = PackedStringArray("Chrome")
+count = 7
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_5h25g"]
+shader = ExtResource("3_u242v")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.3
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/seams = 8.0
+shader_parameter/horizon = 0.05
+shader_parameter/stars = 0.4
+shader_parameter/shine = 0.96
+shader_parameter/colors = PackedColorArray(1, 1, 1, 1, 0.8745098, 0.9019608, 0.9411765, 1, 0.5411765, 0.5803922, 0.65882355, 1, 0.23529412, 0.25882354, 0.3372549, 1, 0.41568628, 0.3529412, 0.29803923, 1, 0.13725491, 0.14901961, 0.18431373, 1, 0.95686275, 0.972549, 1, 1)
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_ncco5"]
+script = ExtResource("2_34tee")
+name = "Chrome"
+material = SubResource("ShaderMaterial_5h25g")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"horizon": Vector2(-0.15, 0.2),
+"seams": Vector2(4, 12.99),
+"stars": Vector2(0.2, 0.6)
+}
+
+[resource]
+script = ExtResource("5_ldb6a")
+id = &"planet.chrome_world"
+display_name = "Chrome world"
+group = &"artificial"
+sort_order = 65
+layers = Array[ExtResource("2_34tee")]([SubResource("Resource_ncco5")])
+color_bindings = Array[ExtResource("1_7xjv0")]([SubResource("Resource_ekijj")])
+palette_recipe = ExtResource("4_kb6ou")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

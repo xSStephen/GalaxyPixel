@@ -1,0 +1,58 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_th0ic"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_jcb0c"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/hurricane_world.gdshader" id="3_iigc3"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/hurricane_world.gd" id="4_onkcq"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_hhfyl"]
+
+[sub_resource type="Resource" id="Resource_601ij"]
+script = ExtResource("1_th0ic")
+layers = PackedStringArray("Surface")
+count = 7
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_6fh8c"]
+shader = ExtResource("3_iigc3")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.2
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/dither_size = 2.0
+shader_parameter/should_dither = true
+shader_parameter/light_border_1 = 0.45
+shader_parameter/light_border_2 = 0.62
+shader_parameter/land = 0.55
+shader_parameter/storms = 3.0
+shader_parameter/storm_size = 0.45
+shader_parameter/arms = 2.0
+shader_parameter/colors = PackedColorArray(0.22745098, 0.5411765, 0.78431374, 1, 0.11764706, 0.2901961, 0.5411765, 1, 0.41568628, 0.65882355, 0.3529412, 1, 0.22745098, 0.41568628, 0.25882354, 1, 0.972549, 0.9843137, 1, 1, 0.6666667, 0.72156864, 0.78431374, 1, 0.078431375, 0.16470589, 0.28235295, 1)
+shader_parameter/size = 5.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_8ne6h"]
+script = ExtResource("2_jcb0c")
+name = "Surface"
+material = SubResource("ShaderMaterial_6fh8c")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"arms": Vector2(1, 3.99),
+"land": Vector2(0.5, 0.6),
+"storm_size": Vector2(0.35, 0.55),
+"storms": Vector2(2, 4.99)
+}
+
+[resource]
+script = ExtResource("5_hhfyl")
+id = &"planet.hurricane_world"
+display_name = "Hurricane world"
+group = &"worlds"
+sort_order = 14
+layers = Array[ExtResource("2_jcb0c")]([SubResource("Resource_8ne6h")])
+color_bindings = Array[ExtResource("1_th0ic")]([SubResource("Resource_601ij")])
+palette_recipe = ExtResource("4_onkcq")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

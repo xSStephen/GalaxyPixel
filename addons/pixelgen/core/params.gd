@@ -26,6 +26,10 @@ extends Resource
 
 @export var hidden_layers: PackedStringArray
 
+## Extra layers any planet can have: "halo" (atmosphere glow), "rings", "moons", "aurora" and "shield".
+## Their colours come from the palette; they take no palette slots.
+@export var extras: PackedStringArray
+
 ## Extra values applied last, keyed "Layer/uniform", e.g. {"Land/river_cutoff": 0.41}.
 @export var overrides: Dictionary = {}
 

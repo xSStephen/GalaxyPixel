@@ -1,0 +1,106 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_54y64"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_go6h7"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/planet_under.gdshader" id="3_le34y"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/ice_world_lakes.gdshader" id="4_8rmfi"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/clouds.gdshader" id="5_14cvb"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/tundra.gd" id="6_cgacb"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="7_r6wpc"]
+
+[sub_resource type="Resource" id="Resource_0hnvh"]
+script = ExtResource("1_54y64")
+layers = PackedStringArray("Land")
+count = 3
+
+[sub_resource type="Resource" id="Resource_eh8u7"]
+script = ExtResource("1_54y64")
+layers = PackedStringArray("Lakes")
+count = 3
+
+[sub_resource type="Resource" id="Resource_ugrea"]
+script = ExtResource("1_54y64")
+layers = PackedStringArray("Clouds")
+count = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_iuniv"]
+shader = ExtResource("3_le34y")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.3, 0.3)
+shader_parameter/time_speed = 0.25
+shader_parameter/dither_size = 2.0
+shader_parameter/light_border_1 = 0.48
+shader_parameter/light_border_2 = 0.632
+shader_parameter/colors = PackedColorArray(0.9025, 0.9129589, 0.95, 1, 0.5404178, 0.55, 0.385, 1, 0.29333568, 0.32, 0.20799999, 1)
+shader_parameter/size = 8.0
+shader_parameter/OCTAVES = 2
+shader_parameter/seed = 1.036
+shader_parameter/time = 0.0
+shader_parameter/should_dither = true
+
+[sub_resource type="Resource" id="Resource_wt4oh"]
+script = ExtResource("2_go6h7")
+name = "Land"
+material = SubResource("ShaderMaterial_iuniv")
+uses_dither = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_qsbf6"]
+shader = ExtResource("4_8rmfi")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.3, 0.3)
+shader_parameter/time_speed = 0.2
+shader_parameter/light_border_1 = 0.024
+shader_parameter/light_border_2 = 0.047
+shader_parameter/lake_cutoff = 0.55
+shader_parameter/colors = PackedColorArray(0.275, 0.3245421, 0.5, 1, 0.175, 0.18203278, 0.35, 1, 0.11877943, 0.11, 0.22, 1)
+shader_parameter/size = 10.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.14
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_6ca1n"]
+script = ExtResource("2_go6h7")
+name = "Lakes"
+material = SubResource("ShaderMaterial_qsbf6")
+seeded_ranges = {
+"lake_cutoff": Vector2(0.5, 0.6)
+}
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_2ycx4"]
+shader = ExtResource("5_14cvb")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/cloud_cover = 0.546
+shader_parameter/light_origin = Vector2(0.3, 0.3)
+shader_parameter/time_speed = 0.1
+shader_parameter/stretch = 2.5
+shader_parameter/cloud_curve = 1.3
+shader_parameter/light_border_1 = 0.566
+shader_parameter/light_border_2 = 0.781
+shader_parameter/colors = PackedColorArray(0.9408, 0.9494313, 0.98, 1, 0.78200006, 0.79697275, 0.85, 1, 0.51000005, 0.51901686, 0.6, 1, 0.32158503, 0.32000002, 0.4, 1)
+shader_parameter/size = 4.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.14
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_pat8h"]
+script = ExtResource("2_go6h7")
+name = "Clouds"
+material = SubResource("ShaderMaterial_2ycx4")
+live_time_scale = 0.01
+seeded_ranges = {
+"cloud_cover": Vector2(0.58, 0.68)
+}
+
+[resource]
+script = ExtResource("7_r6wpc")
+id = &"planet.tundra"
+display_name = "Tundra"
+group = &"worlds"
+sort_order = 16
+layers = Array[ExtResource("2_go6h7")]([SubResource("Resource_wt4oh"), SubResource("Resource_6ca1n"), SubResource("Resource_pat8h")])
+color_bindings = Array[ExtResource("1_54y64")]([SubResource("Resource_0hnvh"), SubResource("Resource_eh8u7"), SubResource("Resource_ugrea")])
+palette_recipe = ExtResource("6_cgacb")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

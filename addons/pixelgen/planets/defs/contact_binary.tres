@@ -1,0 +1,58 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_oww18"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_7xncr"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/contact_binary.gdshader" id="3_31lrw"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/contact_binary.gd" id="4_4r3n1"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_ofiea"]
+
+[sub_resource type="Resource" id="Resource_0x37s"]
+script = ExtResource("1_oww18")
+layers = PackedStringArray("Rock")
+count = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_8xo8o"]
+shader = ExtResource("3_31lrw")
+shader_parameter/pixels = 120.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/planet_scale = 1.2
+shader_parameter/ratio = 0.78
+shader_parameter/neck = 0.08
+shader_parameter/lumpiness = 0.12
+shader_parameter/craters = 0.4
+shader_parameter/colors = PackedColorArray(0.78431374, 0.72156864, 0.6431373, 1, 0.52156866, 0.4627451, 0.41568628, 1, 0.2901961, 0.24313726, 0.24313726, 1, 0.16470589, 0.13333334, 0.15686275, 1)
+shader_parameter/size = 6.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_eur37"]
+script = ExtResource("2_7xncr")
+name = "Rock"
+material = SubResource("ShaderMaterial_8xo8o")
+scale = 1.2
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"craters": Vector2(0.2, 0.6),
+"lumpiness": Vector2(0.06, 0.18),
+"neck": Vector2(0.05, 0.12),
+"ratio": Vector2(0.6, 0.95)
+}
+
+[resource]
+script = ExtResource("5_ofiea")
+id = &"planet.contact_binary"
+display_name = "Contact binary"
+group = &"small_bodies"
+sort_order = 40
+layers = Array[ExtResource("2_7xncr")]([SubResource("Resource_eur37")])
+canvas_scale = 1.2
+color_bindings = Array[ExtResource("1_oww18")]([SubResource("Resource_0x37s")])
+palette_recipe = ExtResource("4_4r3n1")
+allowed_extras = PackedStringArray("moons")

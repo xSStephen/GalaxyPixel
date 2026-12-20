@@ -1,0 +1,57 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_qyc3n"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_at0vg"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/eyeball_world.gdshader" id="3_qk0ut"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/eyeball_world.gd" id="4_ynjkp"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_ovlhx"]
+
+[sub_resource type="Resource" id="Resource_px6kk"]
+script = ExtResource("1_qyc3n")
+layers = PackedStringArray("Surface")
+count = 8
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_c7oxs"]
+shader = ExtResource("3_qk0ut")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/dither_size = 2.0
+shader_parameter/should_dither = true
+shader_parameter/hot_radius = 0.24
+shader_parameter/life_width = 0.2
+shader_parameter/land_cutoff = 0.52
+shader_parameter/cloud_cover = 0.6
+shader_parameter/wobble = 0.12
+shader_parameter/colors = PackedColorArray(1, 0.8352941, 0.6039216, 1, 0.8156863, 0.39215687, 0.22745098, 1, 0.43529412, 0.72156864, 0.3764706, 1, 0.23529412, 0.4509804, 0.28235295, 1, 0.18431373, 0.42352942, 0.61960787, 1, 0.89411765, 0.9411765, 0.972549, 1, 0.3529412, 0.43529412, 0.6039216, 1, 1, 1, 1, 1)
+shader_parameter/size = 6.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_lymcc"]
+script = ExtResource("2_at0vg")
+name = "Surface"
+material = SubResource("ShaderMaterial_c7oxs")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"cloud_cover": Vector2(0.55, 0.65),
+"hot_radius": Vector2(0.18, 0.3),
+"land_cutoff": Vector2(0.45, 0.58),
+"life_width": Vector2(0.14, 0.24)
+}
+
+[resource]
+script = ExtResource("5_ovlhx")
+id = &"planet.eyeball_world"
+display_name = "Eyeball world"
+group = &"worlds"
+sort_order = 15
+layers = Array[ExtResource("2_at0vg")]([SubResource("Resource_lymcc")])
+color_bindings = Array[ExtResource("1_qyc3n")]([SubResource("Resource_px6kk")])
+palette_recipe = ExtResource("4_ynjkp")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

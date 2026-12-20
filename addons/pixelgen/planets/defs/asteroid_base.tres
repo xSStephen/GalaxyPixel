@@ -1,0 +1,58 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_8tyft"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_vd3d3"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/asteroid_base.gdshader" id="3_7cuf3"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/asteroid_base.gd" id="4_54hq5"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_lkfdb"]
+
+[sub_resource type="Resource" id="Resource_7o8b7"]
+script = ExtResource("1_8tyft")
+layers = PackedStringArray("Base")
+count = 7
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_3480d"]
+shader = ExtResource("3_7cuf3")
+shader_parameter/pixels = 120.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/planet_scale = 1.2
+shader_parameter/lumpiness = 0.22
+shader_parameter/domes = 3.0
+shader_parameter/dome_size = 0.15
+shader_parameter/lights = 0.5
+shader_parameter/colors = PackedColorArray(0.72156864, 0.6666667, 0.6039216, 1, 0.4627451, 0.41568628, 0.38431373, 1, 0.24313726, 0.21176471, 0.2509804, 1, 0.5411765, 0.84705883, 1, 1, 1, 0.9019608, 0.627451, 1, 1, 0.69803923, 0.2901961, 1, 0.78431374, 0.8, 0.8392157, 1)
+shader_parameter/size = 5.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_koxk0"]
+script = ExtResource("2_vd3d3")
+name = "Base"
+material = SubResource("ShaderMaterial_3480d")
+scale = 1.2
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"dome_size": Vector2(0.1, 0.18),
+"domes": Vector2(2, 4.99),
+"lights": Vector2(0.3, 0.7),
+"lumpiness": Vector2(0.15, 0.3)
+}
+
+[resource]
+script = ExtResource("5_lkfdb")
+id = &"planet.asteroid_base"
+display_name = "Asteroid base"
+group = &"artificial"
+sort_order = 69
+layers = Array[ExtResource("2_vd3d3")]([SubResource("Resource_koxk0")])
+canvas_scale = 1.2
+color_bindings = Array[ExtResource("1_8tyft")]([SubResource("Resource_7o8b7")])
+palette_recipe = ExtResource("4_54hq5")
+allowed_extras = PackedStringArray("shield", "moons")

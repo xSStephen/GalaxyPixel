@@ -1,0 +1,54 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_apsjb"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_svgpm"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/dark_nebula.gdshader" id="3_1t6pf"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/dark_nebula.gd" id="4_4fhst"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_qcqxa"]
+
+[sub_resource type="Resource" id="Resource_23y1g"]
+script = ExtResource("1_apsjb")
+layers = PackedStringArray("Nebula")
+count = 6
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_4obvw"]
+shader = ExtResource("3_1t6pf")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/glow = 0.6
+shader_parameter/dust = 0.5
+shader_parameter/drift = 0.08
+shader_parameter/stars = 0.4
+shader_parameter/colors = PackedColorArray(1, 0.84705883, 0.78431374, 1, 0.9098039, 0.4392157, 0.5411765, 1, 0.47843137, 0.22745098, 0.41568628, 1, 0.047058824, 0.023529412, 0.0627451, 1, 1, 0.9098039, 0.84705883, 1, 1, 1, 1, 1)
+shader_parameter/size = 4.0
+shader_parameter/OCTAVES = 5
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_fouvk"]
+script = ExtResource("2_svgpm")
+name = "Nebula"
+material = SubResource("ShaderMaterial_4obvw")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"dust": Vector2(0.42, 0.58),
+"glow": Vector2(0.4, 0.8),
+"rotation": Vector2(0, 6.28)
+}
+
+[resource]
+script = ExtResource("5_qcqxa")
+id = &"planet.dark_nebula"
+display_name = "Dark nebula"
+group = &"phenomena"
+sort_order = 80
+layers = Array[ExtResource("2_svgpm")]([SubResource("Resource_fouvk")])
+color_bindings = Array[ExtResource("1_apsjb")]([SubResource("Resource_23y1g")])
+palette_recipe = ExtResource("4_4fhst")
+allowed_extras = PackedStringArray()

@@ -21,6 +21,11 @@ func get_category() -> StringName:
 	return &""
 
 
+## Finer grouping inside a category, e.g. &"giants" (see PixelGenRegistry.PLANET_GROUPS).
+func get_group() -> StringName:
+	return &""
+
+
 func make_params(random_seed: int) -> PixelGenParams:
 	var p := PixelGenParams.new()
 	p.generator_id = get_id()

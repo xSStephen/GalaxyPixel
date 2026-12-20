@@ -1,0 +1,58 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_tb2mu"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_gxu01"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/rubble_pile.gdshader" id="3_qubf0"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/rubble_pile.gd" id="4_qahjc"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_7sp6p"]
+
+[sub_resource type="Resource" id="Resource_w05it"]
+script = ExtResource("1_tb2mu")
+layers = PackedStringArray("Rubble")
+count = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_l6gco"]
+shader = ExtResource("3_qubf0")
+shader_parameter/pixels = 120.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/planet_scale = 1.2
+shader_parameter/boulders = 10.0
+shader_parameter/spread = 0.24
+shader_parameter/boulder_size = 0.13
+shader_parameter/dust = 0.4
+shader_parameter/colors = PackedColorArray(0.7372549, 0.68235296, 0.6117647, 1, 0.47843137, 0.42352942, 0.38431373, 1, 0.24313726, 0.20392157, 0.21960784, 1, 0.41568628, 0.36862746, 0.34509805, 1)
+shader_parameter/size = 6.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_p72p0"]
+script = ExtResource("2_gxu01")
+name = "Rubble"
+material = SubResource("ShaderMaterial_l6gco")
+scale = 1.2
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"boulder_size": Vector2(0.14, 0.21),
+"boulders": Vector2(7, 13.99),
+"rotation": Vector2(-0.5, 0.5),
+"spread": Vector2(0.24, 0.34)
+}
+
+[resource]
+script = ExtResource("5_7sp6p")
+id = &"planet.rubble_pile"
+display_name = "Rubble pile"
+group = &"small_bodies"
+sort_order = 41
+layers = Array[ExtResource("2_gxu01")]([SubResource("Resource_p72p0")])
+canvas_scale = 1.2
+color_bindings = Array[ExtResource("1_tb2mu")]([SubResource("Resource_w05it")])
+palette_recipe = ExtResource("4_qahjc")
+allowed_extras = PackedStringArray()

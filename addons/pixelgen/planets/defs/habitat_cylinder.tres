@@ -1,0 +1,55 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_e26t5"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_l2x6f"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/habitat_cylinder.gdshader" id="3_yjhc5"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/habitat_cylinder.gd" id="4_2lj6e"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_mhn2e"]
+
+[sub_resource type="Resource" id="Resource_c7yfv"]
+script = ExtResource("1_e26t5")
+layers = PackedStringArray("Habitat")
+count = 7
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_fps1f"]
+shader = ExtResource("3_yjhc5")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.5
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/length_ = 0.78
+shader_parameter/radius = 0.17
+shader_parameter/strips = 3.0
+shader_parameter/end_tilt = 0.35
+shader_parameter/colors = PackedColorArray(0.47843137, 0.72156864, 0.40784314, 1, 0.24313726, 0.41568628, 0.28235295, 1, 0.78431374, 0.9411765, 1, 1, 0.14117648, 0.20392157, 0.41568628, 1, 0.8627451, 0.8784314, 0.91764706, 1, 0.41568628, 0.4392157, 0.50980395, 1, 1, 0.41568628, 0.2901961, 1)
+shader_parameter/size = 6.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_evhd8"]
+script = ExtResource("2_l2x6f")
+name = "Habitat"
+material = SubResource("ShaderMaterial_fps1f")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"length_": Vector2(0.65, 0.85),
+"radius": Vector2(0.13, 0.2),
+"rotation": Vector2(0.2, 0.9),
+"strips": Vector2(2, 3.99)
+}
+
+[resource]
+script = ExtResource("5_mhn2e")
+id = &"planet.habitat_cylinder"
+display_name = "Habitat cylinder"
+group = &"artificial"
+sort_order = 67
+layers = Array[ExtResource("2_l2x6f")]([SubResource("Resource_evhd8")])
+color_bindings = Array[ExtResource("1_e26t5")]([SubResource("Resource_c7yfv")])
+palette_recipe = ExtResource("4_2lj6e")
+allowed_extras = PackedStringArray()

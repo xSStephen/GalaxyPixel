@@ -55,7 +55,7 @@ func _go() -> void:
 	# Every generator: preview equals both reference sets; every control works.
 	for idx in app.generators.size():
 		app._seed.text = "1234567"
-		app._select_generator(idx)
+		app.select_type(idx)
 		await _frames(3)
 		var g: PixelGenerator = app.gen
 		var name := String(g.get_id()).trim_prefix("planet.").to_pascal_case()
@@ -94,7 +94,7 @@ func _go() -> void:
 
 	# Tuning: a TUNE slider writes an override and reaches the shader.
 	app._seed.text = "1234567"
-	app._select_generator(0)
+	app.select_type(0)
 	await _frames(2)
 	var slider: HSlider = null
 	for row in app._tune_box.get_children():
@@ -137,20 +137,20 @@ func _go() -> void:
 		check(Image.load_from_file(out[o][0]).get_data() == before[o], "export %d identical after re-bake" % o)
 
 	# Presets: save, change everything, load back.
-	app._select_generator(app.generators.find(PixelGenRegistry.find(&"planet.gas_giant_2")))
+	app.select_type(app.generators.find(PixelGenRegistry.find(&"planet.gas_giant_2")))
 	app._seed.text = "777"
 	app._on_seed_changed()
 	app.params.set("tuning/GasLayers/stretch", 3.5)
 	app._output.select(app._output.get_item_index(1))
 	var preset := dir.path_join("my_planet.pixelgen.tres")
 	check(app.save_preset(preset) == OK, "preset saves")
-	app._select_generator(0)
+	app.select_type(0)
 	check(app.load_preset(preset), "preset loads")
 	check(app.gen.get_id() == &"planet.gas_giant_2" and app.params.random_seed == 777 and is_equal_approx(app.params.get("tuning/GasLayers/stretch"), 3.5) \
-		and app._output.get_selected_id() == 1 and app._type.selected == app.generators.find(app.gen), "preset restores type, seed, tuning and output")
+		and app._output.get_selected_id() == 1 and app._type_buttons[app.selected_type()].button_pressed, "preset restores type, seed, tuning and output")
 
 	# Batch: asteroids from seed 5003; 5003 is too small and gets skipped.
-	app._select_generator(app.generators.find(PixelGenRegistry.find(&"planet.asteroid")))
+	app.select_type(app.generators.find(PixelGenRegistry.find(&"planet.asteroid")))
 	app._output.select(app._output.get_item_index(2))
 	app._seed.text = "5003"
 	app._on_seed_changed()
@@ -163,26 +163,26 @@ func _go() -> void:
 	app._index.text = "21"
 	app._galaxy_count.text = "10"
 	app.set_galaxy_style(app._galaxy_styles[0].duplicate(true))
-	app.show_tab(3)
+	app.set_mode(app.Mode.GALAXY)
 	await _frames(2)
 	while app._galaxy_running:
 		await process_frame
 	await _frames(3)
-	check(app._galaxy_grid.visible and not app._preview.visible and app._galaxy_cells.size() == 10, "galaxy grid shows 10 planets")
+	check(app._center_galaxy.visible and not app._center_planet.visible and app._galaxy_cells.size() == 10, "GALAXY mode shows 10 planet cards")
 	var grid_types: Array = app._galaxy_params.map(func(p): return String(p.generator_id).get_slice(".", 1))
-	check(grid_types == ["no_atmosphere", "no_atmosphere", "no_atmosphere", "no_atmosphere", "lava_world", "no_atmosphere", "asteroid", "asteroid", "gas_giant_1", "lava_world"],
+	check(grid_types == ["no_atmosphere", "no_atmosphere", "dust_world", "gas_giant_1", "crystal_world", "no_atmosphere", "asteroid", "asteroid", "comet", "crystal_world"],
 		"galaxy A planets in the app: %s" % [grid_types])
 	check(app._galaxy_cells[0].label.text == "21" and app._galaxy_cells[9].label.text == "30", "grid numbered 21..30")
 	var third: PixelGenParams = app._galaxy_params[2]
 	app.open_galaxy_planet(2)
-	check(app._tabs[0].visible and app.params.random_seed == third.random_seed and app.params.colors == third.colors \
-		and app._index.text == "23", "clicking planet 23 opens it in PLANET")
+	check(app.mode == app.Mode.PLANET and app._center_planet.visible and app.params.random_seed == third.random_seed and app.params.colors == third.colors \
+		and app._index.text == "23", "opening planet 23 shows it in PLANET mode")
 	app._index.text = "21"
 	app._output.select(app._output.get_item_index(2)) # PNG keeps this quick
 	app._name.text = "planet_{n}"
 	var gdir := dir.path_join("galaxy")
 	app.export_folder = gdir
-	app.show_tab(3)
+	app.set_mode(app.Mode.GALAXY)
 	while app._galaxy_running:
 		await process_frame
 	var gresults: Array = await app.export_galaxy()
@@ -204,9 +204,9 @@ func _go() -> void:
 	# ENEMY tab on the original fixture sprites.
 	var fixtures := ProjectSettings.globalize_path("res://tools/fixtures/enemies")
 	check(app.set_enemy_folder(fixtures) == 11, "enemy folder with 11 fixture designs")
-	app.show_tab(4)
+	app.set_mode(app.Mode.PLANET)
 	await _frames(3)
-	check(app._enemy_grid.visible and not app._preview.visible and not app._galaxy_grid.visible, "ENEMY tab shows the roster grid")
+	check(app._enemy_strip.is_visible_in_tree() and not app._enemy_empty_note.visible, "the roster shows under the planet")
 	check(app._enemy_cells.size() == 10 and app._enemy_cells.all(func(c): return c.rect.texture != null), "10 enemy cells with sprites")
 	var elite_before: String = app.roster.elite[1]
 	app.swap_enemy(6, 1)
@@ -237,7 +237,7 @@ func _go() -> void:
 	app._output.select(app._output.get_item_index(2))
 	var edir := dir.path_join("galaxy_enemies")
 	app.export_folder = edir
-	app.show_tab(3)
+	app.set_mode(app.Mode.GALAXY)
 	while app._galaxy_running:
 		await process_frame
 	var gres: Array = await app.export_galaxy()
@@ -248,6 +248,61 @@ func _go() -> void:
 	var expected_roster: PixelGenEnemyRoster = app.galaxy.enemy_rosters(app.library, 2)[1]
 	check(app.roster.elite == expected_roster.elite and is_equal_approx(app.roster.hue, expected_roster.hue), "opening a galaxy planet shows its enemies")
 	app.export_folder = dir
+
+	# Type list: one folding section per group; showing a type unfolds its group.
+	check(app._type_sections.size() == PixelGenRegistry.PLANET_GROUPS.size(), "type list has %d group sections" % app._type_sections.size())
+	var star_index: int = app.generators.find(PixelGenRegistry.find(&"planet.star"))
+	var star_section: VBoxContainer = app._type_buttons[star_index].get_parent()
+	app._fold(star_section, false)
+	app.select_type(star_index)
+	check(star_section.visible and app._type_buttons[star_index].button_pressed, "picking a star unfolds STARS")
+	app.select_type(0)
+
+	# Layout: nothing spills out of its column, the export sheet opens and closes.
+	app.set_mode(app.Mode.PLANET)
+	await _frames(3)
+	var center: Control = app._center_planet.get_parent()
+	check(app._center_planet.size.x <= center.size.x + 1, "planet column fits its space (%d <= %d)" % [app._center_planet.size.x, center.size.x])
+	app.open_export()
+	check(app._sheet.visible and app._batch_row.visible, "export sheet opens in PLANET mode with HOW MANY")
+	app.close_export()
+	app.set_mode(app.Mode.GALAXY)
+	app.open_export()
+	check(app._sheet.visible and not app._batch_row.visible, "export sheet in GALAXY mode has no HOW MANY")
+	app.close_export()
+	check(not app._sheet.visible, "export sheet closes")
+	app.set_mode(app.Mode.PLANET)
+
+	# HALO / RINGS switches: the frame grows, presets keep them, ringed types can't add rings.
+	app.select_type(app.generators.find(PixelGenRegistry.find(&"planet.desert")))
+	(app._extra_buttons["halo"] as Button).button_pressed = true
+	await _frames(2)
+	check(app.params.extras.has("halo") and app._viewport.size == Vector2i(130, 130), "HALO switch adds the halo (frame %s)" % app._viewport.size)
+	(app._extra_buttons["rings"] as Button).button_pressed = true
+	await _frames(2)
+	check(app._viewport.size == Vector2i(300, 300), "RINGS switch adds rings (frame %s)" % app._viewport.size)
+	(app._extra_buttons["moons"] as Button).button_pressed = true
+	await _frames(2)
+	check(app.params.extras.has("moons") and app._viewport.size == Vector2i(300, 300), "MOONS switch adds moons inside the ring frame")
+	(app._extra_buttons["moons"] as Button).button_pressed = false
+	(app._extra_buttons["aurora"] as Button).button_pressed = true
+	await _frames(2)
+	check(app.params.extras.has("aurora") and app.planet_node.get_layer_rect("Aurora") != null, "AURORA switch adds the aurora")
+	(app._extra_buttons["aurora"] as Button).button_pressed = false
+	(app._extra_buttons["shield"] as Button).button_pressed = true
+	await _frames(2)
+	check(app.params.extras.has("shield") and app.planet_node.get_layer_rect("Shield") != null, "SHIELD switch adds the shield")
+	(app._extra_buttons["shield"] as Button).button_pressed = false
+	var extras_preset := OS.get_user_data_dir().path_join("smoke_extras" + app.PRESET_EXT)
+	app.save_preset(extras_preset)
+	app.select_type(0)
+	check(app.params.extras.is_empty() and not (app._extra_buttons["halo"] as Button).button_pressed, "a new type starts without extras")
+	app.load_preset(extras_preset)
+	check(Array(app.params.extras) == ["halo", "rings"] and (app._extra_buttons["rings"] as Button).button_pressed, "presets keep the extras")
+	app.select_type(app.generators.find(PixelGenRegistry.find(&"planet.gas_giant_2")))
+	check((app._extra_buttons["rings"] as Button).disabled and not (app._extra_buttons["halo"] as Button).disabled, "gas giant 2 has its own ring: RINGS is off")
+	DirAccess.remove_absolute(extras_preset)
+	app.select_type(0)
 
 	# Settings are remembered in the test settings file, not the user's.
 	app._save_settings()

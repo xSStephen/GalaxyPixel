@@ -1,0 +1,53 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_ekbay"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_buv1y"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/obsidian_world.gdshader" id="3_4whxm"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/obsidian_world.gd" id="4_gxi7i"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_aahi2"]
+
+[sub_resource type="Resource" id="Resource_mxj8i"]
+script = ExtResource("1_ekbay")
+layers = PackedStringArray("Glass")
+count = 6
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_2ik41"]
+shader = ExtResource("3_4whxm")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.2
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/shine = 0.93
+shader_parameter/veins = 0.025
+shader_parameter/facets = 0.5
+shader_parameter/colors = PackedColorArray(0.05490196, 0.047058824, 0.08627451, 1, 0.14117648, 0.13333334, 0.22745098, 1, 0.9411765, 0.9411765, 1, 1, 0.41568628, 0.41568628, 0.627451, 1, 1, 0.6039216, 0.2901961, 1, 0.6901961, 0.1882353, 0.11764706, 1)
+shader_parameter/size = 5.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_k3wsn"]
+script = ExtResource("2_buv1y")
+name = "Glass"
+material = SubResource("ShaderMaterial_2ik41")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"facets": Vector2(0.3, 0.7),
+"shine": Vector2(0.965, 0.985),
+"veins": Vector2(0.015, 0.035)
+}
+
+[resource]
+script = ExtResource("5_aahi2")
+id = &"planet.obsidian_world"
+display_name = "Obsidian world"
+group = &"barren"
+sort_order = 25
+layers = Array[ExtResource("2_buv1y")]([SubResource("Resource_k3wsn")])
+color_bindings = Array[ExtResource("1_ekbay")]([SubResource("Resource_mxj8i")])
+palette_recipe = ExtResource("4_gxi7i")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

@@ -1,0 +1,56 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_6nc4v"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_pmily"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/city_world.gdshader" id="3_omnnk"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/city_world.gd" id="4_g5iwj"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_nva0m"]
+
+[sub_resource type="Resource" id="Resource_tip0h"]
+script = ExtResource("1_6nc4v")
+layers = PackedStringArray("City")
+count = 8
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_mfpvm"]
+shader = ExtResource("3_omnnk")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/dither_size = 2.0
+shader_parameter/should_dither = true
+shader_parameter/light_border_1 = 0.42
+shader_parameter/night = 0.6
+shader_parameter/blocks = 18.0
+shader_parameter/parks = 0.25
+shader_parameter/lights = 0.55
+shader_parameter/colors = PackedColorArray(0.8509804, 0.8627451, 0.9019608, 1, 0.6039216, 0.627451, 0.7058824, 1, 0.36078432, 0.38039216, 0.47058824, 1, 0.22745098, 0.23921569, 0.30588236, 1, 0.37254903, 0.56078434, 0.34509805, 1, 0.07058824, 0.078431375, 0.16470589, 1, 1, 0.8235294, 0.47843137, 1, 0.56078434, 0.8901961, 1, 1)
+shader_parameter/size = 4.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_bii4c"]
+script = ExtResource("2_pmily")
+name = "City"
+material = SubResource("ShaderMaterial_mfpvm")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"blocks": Vector2(36, 60),
+"lights": Vector2(0.4, 0.7),
+"parks": Vector2(0.1, 0.35)
+}
+
+[resource]
+script = ExtResource("5_nva0m")
+id = &"planet.city_world"
+display_name = "City world"
+group = &"artificial"
+sort_order = 60
+layers = Array[ExtResource("2_pmily")]([SubResource("Resource_bii4c")])
+color_bindings = Array[ExtResource("1_6nc4v")]([SubResource("Resource_tip0h")])
+palette_recipe = ExtResource("4_g5iwj")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

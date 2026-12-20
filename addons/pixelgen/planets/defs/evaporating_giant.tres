@@ -1,0 +1,57 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_601xi"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_idxd4"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/evaporating_giant.gdshader" id="3_kf6tn"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/evaporating_giant.gd" id="4_hg4dp"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_rghmj"]
+
+[sub_resource type="Resource" id="Resource_xels0"]
+script = ExtResource("1_601xi")
+layers = PackedStringArray("Giant")
+count = 7
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_2qa7c"]
+shader = ExtResource("3_kf6tn")
+shader_parameter/pixels = 200.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/planet_scale = 2.0
+shader_parameter/bands = 8.0
+shader_parameter/tail_length = 0.8
+shader_parameter/tail_width = 0.6
+shader_parameter/boil = 0.5
+shader_parameter/colors = PackedColorArray(0.95686275, 0.84705883, 0.65882355, 1, 0.84705883, 0.6039216, 0.41568628, 1, 0.627451, 0.3529412, 0.2901961, 1, 0.3529412, 0.1882353, 0.2509804, 1, 1, 0.9411765, 0.78431374, 1, 0.6039216, 0.8156863, 1, 1, 0.2901961, 0.41568628, 0.6901961, 1)
+shader_parameter/size = 6.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_u2luc"]
+script = ExtResource("2_idxd4")
+name = "Giant"
+material = SubResource("ShaderMaterial_2qa7c")
+scale = 2.0
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"bands": Vector2(6, 12),
+"tail_length": Vector2(0.6, 0.9),
+"tail_width": Vector2(0.4, 0.8)
+}
+
+[resource]
+script = ExtResource("5_rghmj")
+id = &"planet.evaporating_giant"
+display_name = "Evaporating giant"
+group = &"giants"
+sort_order = 35
+layers = Array[ExtResource("2_idxd4")]([SubResource("Resource_u2luc")])
+canvas_scale = 2.0
+color_bindings = Array[ExtResource("1_601xi")]([SubResource("Resource_xels0")])
+palette_recipe = ExtResource("4_hg4dp")
+allowed_extras = PackedStringArray("moons", "aurora")

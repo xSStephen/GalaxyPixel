@@ -1,0 +1,55 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_fd7nr"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_hke23"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/rift.gdshader" id="3_mciue"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/rift.gd" id="4_xh78a"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_dadgw"]
+
+[sub_resource type="Resource" id="Resource_6hf5w"]
+script = ExtResource("1_fd7nr")
+layers = PackedStringArray("Rift")
+count = 6
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_e6nyd"]
+shader = ExtResource("3_mciue")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.3
+shader_parameter/time_speed = 1.0
+shader_parameter/should_dither = true
+shader_parameter/length_ = 0.75
+shader_parameter/width = 0.1
+shader_parameter/jagged = 0.08
+shader_parameter/shards = 7.0
+shader_parameter/colors = PackedColorArray(0.95686275, 0.9098039, 1, 1, 0.6901961, 0.3529412, 1, 1, 0.2901961, 0.16470589, 0.5411765, 1, 0.078431375, 0.039215688, 0.14117648, 1, 0.5411765, 0.5176471, 0.5803922, 1, 1, 0.84705883, 1, 1)
+shader_parameter/size = 5.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_7qwrx"]
+script = ExtResource("2_hke23")
+name = "Rift"
+material = SubResource("ShaderMaterial_e6nyd")
+uses_light = false
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"jagged": Vector2(0.04, 0.08),
+"rotation": Vector2(-0.6, 0.6),
+"shards": Vector2(4, 9.99),
+"width": Vector2(0.15, 0.24)
+}
+
+[resource]
+script = ExtResource("5_dadgw")
+id = &"planet.rift"
+display_name = "Rift"
+group = &"phenomena"
+sort_order = 76
+layers = Array[ExtResource("2_hke23")]([SubResource("Resource_7qwrx")])
+color_bindings = Array[ExtResource("1_fd7nr")]([SubResource("Resource_6hf5w")])
+palette_recipe = ExtResource("4_xh78a")
+allowed_extras = PackedStringArray()

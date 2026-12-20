@@ -1,0 +1,58 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_u2kux"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_lt1xp"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/shattered_planet.gdshader" id="3_hmatx"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/shattered_planet.gd" id="4_siex6"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_ajebx"]
+
+[sub_resource type="Resource" id="Resource_t63xf"]
+script = ExtResource("1_u2kux")
+layers = PackedStringArray("Shattered")
+count = 7
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_j6578"]
+shader = ExtResource("3_hmatx")
+shader_parameter/pixels = 150.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/dither_size = 2.0
+shader_parameter/should_dither = true
+shader_parameter/planet_scale = 1.5
+shader_parameter/pieces = 7.0
+shader_parameter/spread = 0.07
+shader_parameter/crack_glow = 0.06
+shader_parameter/debris = 9.0
+shader_parameter/colors = PackedColorArray(0.5411765, 0.5176471, 0.5803922, 1, 0.34117648, 0.3137255, 0.4, 1, 0.18039216, 0.16470589, 0.23529412, 1, 1, 0.8235294, 0.47843137, 1, 0.9098039, 0.39215687, 0.17254902, 1, 1, 0.95686275, 0.8392157, 1, 1, 0.7019608, 0.2784314, 1)
+shader_parameter/size = 5.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_kd0i8"]
+script = ExtResource("2_lt1xp")
+name = "Shattered"
+material = SubResource("ShaderMaterial_j6578")
+scale = 1.5
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"debris": Vector2(6, 12),
+"pieces": Vector2(5, 9),
+"spread": Vector2(0.05, 0.09)
+}
+
+[resource]
+script = ExtResource("5_ajebx")
+id = &"planet.shattered_planet"
+display_name = "Shattered planet"
+group = &"small_bodies"
+sort_order = 44
+layers = Array[ExtResource("2_lt1xp")]([SubResource("Resource_kd0i8")])
+canvas_scale = 1.5
+color_bindings = Array[ExtResource("1_u2kux")]([SubResource("Resource_t63xf")])
+palette_recipe = ExtResource("4_siex6")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

@@ -1,0 +1,56 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_7bra2"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_ljpnm"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/fungal_world.gdshader" id="3_qsj8u"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/fungal_world.gd" id="4_qu7om"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="5_qg068"]
+
+[sub_resource type="Resource" id="Resource_kj2fm"]
+script = ExtResource("1_7bra2")
+layers = PackedStringArray("Fungi")
+count = 7
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_tbd35"]
+shader = ExtResource("3_qsj8u")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.2
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 1.0
+shader_parameter/dither_size = 2.0
+shader_parameter/should_dither = true
+shader_parameter/light_border_1 = 0.45
+shader_parameter/light_border_2 = 0.62
+shader_parameter/caps = 4.0
+shader_parameter/cap_size = 0.38
+shader_parameter/spores = 0.4
+shader_parameter/colors = PackedColorArray(0.3529412, 0.2901961, 0.36862746, 1, 0.18039216, 0.14117648, 0.20392157, 1, 0.8784314, 0.47058824, 0.2901961, 1, 0.78431374, 0.65882355, 0.8784314, 1, 1, 0.8784314, 0.78431374, 1, 0.41568628, 1, 0.78431374, 1, 0.9098039, 0.84705883, 0.9411765, 1)
+shader_parameter/size = 4.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.0
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_lfw8e"]
+script = ExtResource("2_ljpnm")
+name = "Fungi"
+material = SubResource("ShaderMaterial_tbd35")
+uses_dither = true
+live_time = 2
+live_time_scale = 0.002
+loop_time = 3
+seeded_ranges = {
+"cap_size": Vector2(0.3, 0.45),
+"caps": Vector2(3, 5.99),
+"spores": Vector2(0.2, 0.6)
+}
+
+[resource]
+script = ExtResource("5_qg068")
+id = &"planet.fungal_world"
+display_name = "Fungal world"
+group = &"worlds"
+sort_order = 11
+layers = Array[ExtResource("2_ljpnm")]([SubResource("Resource_lfw8e")])
+color_bindings = Array[ExtResource("1_7bra2")]([SubResource("Resource_kj2fm")])
+palette_recipe = ExtResource("4_qu7om")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")

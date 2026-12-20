@@ -1,0 +1,130 @@
+[gd_resource type="Resource" script_class="PixelGenPlanetDef" format=3]
+
+[ext_resource type="Script" path="res://addons/pixelgen/planets/color_binding.gd" id="1_y6scl"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_layer.gd" id="2_sn254"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/no_atmosphere.gdshader" id="3_fuwcb"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/craters.gdshader" id="4_ba7tv"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/lava_rivers.gdshader" id="5_c0jk0"]
+[ext_resource type="Shader" path="res://addons/pixelgen/planets/shaders/clouds.gdshader" id="6_n4xfp"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/recipes/toxic.gd" id="7_bn567"]
+[ext_resource type="Script" path="res://addons/pixelgen/planets/planet_def.gd" id="8_ara1x"]
+
+[sub_resource type="Resource" id="Resource_5qig3"]
+script = ExtResource("1_y6scl")
+layers = PackedStringArray("Land")
+count = 3
+
+[sub_resource type="Resource" id="Resource_48t7n"]
+script = ExtResource("1_y6scl")
+layers = PackedStringArray("Craters")
+count = 2
+
+[sub_resource type="Resource" id="Resource_w4nk2"]
+script = ExtResource("1_y6scl")
+layers = PackedStringArray("LavaRivers")
+count = 3
+
+[sub_resource type="Resource" id="Resource_sq6um"]
+script = ExtResource("1_y6scl")
+layers = PackedStringArray("Cloud")
+count = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_vw3rc"]
+shader = ExtResource("3_fuwcb")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.3, 0.3)
+shader_parameter/time_speed = 0.2
+shader_parameter/dither_size = 2.0
+shader_parameter/light_border_1 = 0.4
+shader_parameter/light_border_2 = 0.6
+shader_parameter/colors = PackedColorArray(0.42, 0.27299997, 0.35435554, 1, 0.3, 0.18, 0.24641271, 1, 0.18, 0.09900001, 0.14382857, 1)
+shader_parameter/size = 10.0
+shader_parameter/OCTAVES = 3
+shader_parameter/seed = 1.551
+shader_parameter/time = 0.0
+shader_parameter/should_dither = true
+
+[sub_resource type="Resource" id="Resource_jusbr"]
+script = ExtResource("2_sn254")
+name = "Land"
+material = SubResource("ShaderMaterial_vw3rc")
+uses_dither = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_e27o1"]
+shader = ExtResource("4_ba7tv")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.3, 0.3)
+shader_parameter/time_speed = 0.2
+shader_parameter/light_border = 0.4
+shader_parameter/colors = PackedColorArray(0.3, 0.18, 0.24641271, 1, 0.18, 0.09900001, 0.14382857, 1)
+shader_parameter/size = 3.5
+shader_parameter/seed = 1.561
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_1yb0i"]
+script = ExtResource("2_sn254")
+name = "Craters"
+material = SubResource("ShaderMaterial_e27o1")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_3sx2l"]
+shader = ExtResource("5_c0jk0")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/light_origin = Vector2(0.3, 0.3)
+shader_parameter/time_speed = 0.2
+shader_parameter/light_border_1 = 0.019
+shader_parameter/light_border_2 = 0.036
+shader_parameter/river_cutoff = 0.579
+shader_parameter/colors = PackedColorArray(0.25, 1, 0.29852778, 1, 0.13260001, 0.78, 0.32986516, 1, 0.050399985, 0.56, 0.327981, 1)
+shader_parameter/size = 10.0
+shader_parameter/OCTAVES = 4
+shader_parameter/seed = 2.527
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_xcjte"]
+script = ExtResource("2_sn254")
+name = "LavaRivers"
+material = SubResource("ShaderMaterial_3sx2l")
+seeded_ranges = {
+"river_cutoff": Vector2(0.55, 0.61)
+}
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_0udl2"]
+shader = ExtResource("6_n4xfp")
+shader_parameter/pixels = 100.0
+shader_parameter/rotation = 0.0
+shader_parameter/cloud_cover = 0.47
+shader_parameter/light_origin = Vector2(0.39, 0.39)
+shader_parameter/time_speed = 0.1
+shader_parameter/stretch = 2.0
+shader_parameter/cloud_curve = 1.3
+shader_parameter/light_border_1 = 0.52
+shader_parameter/light_border_2 = 0.62
+shader_parameter/colors = PackedColorArray(0.6402183, 0.9, 0.585, 1, 0.48197132, 0.75, 0.425, 1, 0.34434187, 0.6, 0.29000002, 1, 0.22732997, 0.45, 0.17999998, 1)
+shader_parameter/size = 7.315
+shader_parameter/OCTAVES = 2
+shader_parameter/seed = 5.939
+shader_parameter/time = 0.0
+
+[sub_resource type="Resource" id="Resource_vnwrn"]
+script = ExtResource("2_sn254")
+name = "Cloud"
+material = SubResource("ShaderMaterial_0udl2")
+live_time_scale = 0.01
+loop_time_scale = 0.5
+seeded_ranges = {
+"cloud_cover": Vector2(0.5, 0.62)
+}
+
+[resource]
+script = ExtResource("8_ara1x")
+id = &"planet.toxic"
+display_name = "Toxic"
+group = &"barren"
+sort_order = 27
+layers = Array[ExtResource("2_sn254")]([SubResource("Resource_jusbr"), SubResource("Resource_1yb0i"), SubResource("Resource_xcjte"), SubResource("Resource_vnwrn")])
+color_bindings = Array[ExtResource("1_y6scl")]([SubResource("Resource_5qig3"), SubResource("Resource_48t7n"), SubResource("Resource_w4nk2"), SubResource("Resource_sq6um")])
+palette_recipe = ExtResource("7_bn567")
+allowed_extras = PackedStringArray("halo", "rings", "moons", "aurora", "shield")
